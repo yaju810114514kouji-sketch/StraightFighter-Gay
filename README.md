@@ -1,6 +1,6 @@
 # StraightFighter
 
-7キャラ格闘ゲーム（Python / pygame-ce）。
+8キャラ格闘ゲーム（Ver. 1.5.5）（Python / pygame-ce）。
 
 ## 遊び方
 1. 配布zipを展開する（素材 characters / stages / fonts 入り）
@@ -8,3 +8,6 @@
 3. `py launcher.py` で起動（GitHubの最新版を自動チェックして更新してから起動します）
 
 オンライン対戦は README_ONLINE.txt、exe化は README_EXE.txt を見てね。
+
+キャラ: KOMAI / YAJU / KMR / MUR / Shankh / GT / GAKInoShankh / 葛城（Katsuragi）
+ストリートファイター風コンボ（目押しリンク・必殺キャンセル・分岐ターゲットコンボ）入り。コンボ案内はトレーニングモードだけ出ます。

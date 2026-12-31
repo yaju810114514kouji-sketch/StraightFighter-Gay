@@ -18,18 +18,54 @@ try:
 except Exception:
     pass
 
-GAME_VERSION = "1.0.0"
+GAME_VERSION = "1.5.5"  # 葛城: 見切りの弱体化を戻し、刀モードの攻撃速度を遅くした
 
 pygame.init()
-screen = pygame.display.set_mode((800,450))
+# 画面スケーリング: ゲーム内部は800x450の論理キャンバス(screen)に描き、
+# ウィンドウ(window)へ縦横比を保って拡大表示する。ウィンドウを小さく/大きくしても
+# レイアウトが崩れず、余白はレターボックス（黒帯）になる。F11でフルスクリーン。
+LOGICAL_W, LOGICAL_H = 800, 450
+window_size = (960, 540)
+window = pygame.display.set_mode(window_size, pygame.RESIZABLE)
+pygame.display.set_caption("StraightFighter ※They are gay  Ver. " + GAME_VERSION)
+screen = pygame.Surface((LOGICAL_W, LOGICAL_H))
 clock = pygame.time.Clock()
+_present_cache = {}
+def _letterbox_rect():
+    ww, wh = window.get_size()
+    scale = min(ww / LOGICAL_W, wh / LOGICAL_H)
+    w = max(1, int(LOGICAL_W * scale)); h = max(1, int(LOGICAL_H * scale))
+    return pygame.Rect((ww - w) // 2, (wh - h) // 2, w, h)
+def present_frame():
+    rect = _letterbox_rect()
+    window.fill((5, 6, 14))
+    if rect.size == (LOGICAL_W, LOGICAL_H):
+        window.blit(screen, rect.topleft)
+    else:
+        # 同じサイズへの拡大はキャッシュしたサーフェスへ描き直して毎フレームの確保を避ける
+        scaled = _present_cache.get(rect.size)
+        if scaled is None:
+            _present_cache.clear()
+            scaled = pygame.Surface(rect.size)
+            _present_cache[rect.size] = scaled
+        pygame.transform.smoothscale(screen, rect.size, scaled)
+        window.blit(scaled, rect.topleft)
+    pygame.display.flip()
+def to_logical_pos(pos):
+    # ウィンドウ座標→論理座標（マウス判定は全部800x450基準のまま使える）
+    rect = _letterbox_rect()
+    x = (pos[0] - rect.x) * LOGICAL_W / max(1, rect.w)
+    y = (pos[1] - rect.y) * LOGICAL_H / max(1, rect.h)
+    return (max(0, min(LOGICAL_W - 1, int(x))), max(0, min(LOGICAL_H - 1, int(y))))
+def mouse_logical_pos():
+    return to_logical_pos(pygame.mouse.get_pos())
 JP_FONTS = "yugothicui,yugothic,meiryoui,meiryo,msgothic,msmincho,notosanscjkjp,notosansjp,hiraginokakugothicpron,hiraginosans,ipagothic,takaoexgothic"
 def jp_font(size, bold=True):
     # 日本語表示できる太字フォントを優先し、無ければ標準フォントへフォールバック
     f = pygame.font.SysFont(JP_FONTS, size, bold=bold)
     return f if f is not None else pygame.font.SysFont(None, size, bold=bold)
 font = jp_font(40)
-small_font = jp_font(22)
+small_font = jp_font(23)
 title_font = jp_font(64)
 logo_font = jp_font(76)
 stage_font = jp_font(36)
@@ -41,30 +77,34 @@ def fut_font(name, size):
     except Exception:
         return jp_font(size)
 mode_title_font = fut_font("Orbitron.ttf", 52)      # MODE SELECT: Ethnocentric風
-mode_font = fut_font("Audiowide.ttf", 24)           # 難易度名: Nasalization風
+mode_font = fut_font("Audiowide.ttf", 23)  # 項目間隔を広げるため少し小さく（縁取りで視認性は確保）           # 難易度名: Nasalization風
 char_title_font = fut_font("Michroma.ttf", 40)      # CHARACTER SELECT: Neogrey風
-char_name_font = fut_font("Orbitron.ttf", 17)       # キャラ名
+char_name_font = fut_font("Orbitron.ttf", 18)       # キャラ名
 stage_title_font = fut_font("Audiowide.ttf", 46)    # STAGE SELECT: Neuropol風
 pause_title_font = fut_font("Orbitron.ttf", 56)     # PAUSE
-pause_font = fut_font("Michroma.ttf", 26)           # ポーズ項目
-guide_font = fut_font("ShareTechMono.ttf", 20)      # 操作案内: デジタル風
+pause_font = fut_font("Michroma.ttf", 24)           # ポーズ項目
+guide_font = fut_font("ShareTechMono.ttf", 21)      # 操作案内: デジタル風
 hud_label_font = fut_font("Orbitron.ttf", 27)       # P1 / P2
 hud_timer_font = fut_font("Orbitron.ttf", 40)       # 中央タイマー
-hud_round_font = fut_font("Orbitron.ttf", 15)       # ROUND表示
-hud_name_font = fut_font("Orbitron.ttf", 13)        # キャラ名・難易度
-hud_special_font = fut_font("Orbitron.ttf", 14)     # SPECIALゲージ
-hud_guide_font = fut_font("ShareTechMono.ttf", 13)  # 下部操作案内
+hud_round_font = fut_font("Orbitron.ttf", 16)       # ROUND表示
+hud_name_font = fut_font("Orbitron.ttf", 15)        # キャラ名・難易度
+hud_special_font = fut_font("Orbitron.ttf", 16)     # SPECIALゲージ
+hud_guide_font = fut_font("ShareTechMono.ttf", 15)  # 下部操作案内
 move_title_font = jp_font(34)
 move_name_font = jp_font(25)
-move_body_font = jp_font(18)
-move_small_font = jp_font(16)
+move_body_font = jp_font(19)
+move_small_font = jp_font(17)
 announce_font = fut_font("Audiowide.ttf", 82)       # ROUND / FIGHT! / WIN!（近未来・太字）
 cutin_font = jp_font(74)                            # 超必殺カットイン
 cutin_sub_font = jp_font(24)                        # 超必殺カットイン副題
 def glow_text(text, fnt, color, glow=(0,180,255)):
     base = fnt.render(text, True, color)
     halo = fnt.render(text, True, glow)
+    edge = fnt.render(text, True, (4, 6, 18))
     surf = pygame.Surface((base.get_width()+12, base.get_height()+12), pygame.SRCALPHA)
+    # 明るい背景でも読めるよう、発光の下に暗い縁取りを敷く
+    for dx,dy in ((-4,0),(4,0),(0,-4),(0,4),(-3,-3),(3,3),(-3,3),(3,-3)):
+        surf.blit(edge, (6+dx, 6+dy))
     for dx,dy in ((-3,0),(3,0),(0,-3),(0,3),(-2,-2),(2,2)):
         surf.blit(halo, (6+dx, 6+dy))
     surf.set_alpha(255)
@@ -76,12 +116,13 @@ def draw_selection_bar(text_surf, text_pos, width, height, center_x=400):
     bbox = text_surf.get_bounding_rect(min_alpha=8)
     cy = text_pos[1] + bbox.centery
     rect = (center_x - width // 2, cy - height // 2, width, height)
-    pygame.draw.rect(screen, (80, 80, 20), rect)
+    # 選択中の黄色文字が読めるよう、地は暗くして枠だけ黄色にする
+    pygame.draw.rect(screen, (24, 26, 10), rect)
     pygame.draw.rect(screen, (255, 220, 0), rect, 3)
     return rect
 def draw_mouse_back_button(label="← 戻る"):
     # マウス用の戻るボタン。ホバーで明るくなる
-    hover = MOUSE_BACK_RECT.collidepoint(pygame.mouse.get_pos())
+    hover = MOUSE_BACK_RECT.collidepoint(mouse_logical_pos())
     pygame.draw.rect(screen, (35, 70, 130) if hover else (16, 28, 58), MOUSE_BACK_RECT)
     pygame.draw.rect(screen, (140, 220, 255) if hover else (90, 140, 220), MOUSE_BACK_RECT, 2)
     t = move_small_font.render(label, True, (255, 255, 255))
@@ -92,7 +133,91 @@ def blit_centered_fit(surf, y, max_width=780):
     if surf.get_width() > max_width:
         scale = max_width / surf.get_width()
         surf = pygame.transform.smoothscale(surf, (max_width, max(1, int(surf.get_height() * scale))))
-    screen.blit(surf, ((800 - surf.get_width()) // 2, y))
+    # 明るいステージ上でも読めるよう、案内文の後ろに半透明の暗い帯を敷く
+    x = (800 - surf.get_width()) // 2
+    band = pygame.Surface((surf.get_width() + 16, surf.get_height() + 6), pygame.SRCALPHA)
+    band.fill((4, 8, 22, 150))
+    screen.blit(band, (x - 8, y - 3))
+    screen.blit(surf, (x, y))
+show_hitboxes = False  # F3 / ポーズメニューで切替（見た目だけ。対戦・オンライン同期には影響しない）
+def _body_rect(x, y, crouching_now):
+    return pygame.Rect(x, y + (50 if crouching_now else 0), 50, 30 if crouching_now else 80)
+def _attack_range_rect(x, y, direction, kind, char=None, barehand=False):
+    spec = ATTACKS.get(kind)
+    if spec is None:
+        return None
+    if kind == "dive_kick":
+        return pygame.Rect(x + 30 if direction == 1 else x - 55, y + 35, 75, 55)
+    reach = attack_reach(char, kind, barehand) if char else spec["reach"]
+    ax = x + 50 if direction == 1 else x - reach
+    return pygame.Rect(ax, y + spec["y"], reach, spec["h"])
+def draw_hitbox_overlay():
+    # 青=P1くらい判定 / 赤=P2くらい判定 / 黄=通常技の攻撃範囲 / 緑=飛び道具・必殺の判定
+    g = globals()
+    overlay = pygame.Surface((800, 450), pygame.SRCALPHA)
+    def box(rect, color, width=2):
+        if rect is not None:
+            pygame.draw.rect(overlay, color + (70,), rect)
+            pygame.draw.rect(overlay, color + (255,), rect, width)
+    box(_body_rect(player_x, player_y, g.get("crouching", False)), (60, 170, 255), 3)
+    box(_body_rect(enemy_x, enemy_y, g.get("enemy_crouching", False)), (255, 70, 80), 3)
+    if attack_timer > 0:
+        box(_attack_range_rect(player_x, player_y, facing, player_attack_kind,
+                               player_char, g.get("katsuragi_barehand", False)), (255, 220, 40))
+    if g.get("p2_attack_timer", 0) > 0:
+        box(_attack_range_rect(enemy_x, enemy_y, -facing, g.get("p2_attack_kind", ""),
+                               enemy_char, g.get("enemy_katsuragi_barehand", False)), (255, 220, 40))
+    elif not two_player and g.get("enemy_attack_kind") in ATTACKS and g.get("enemy_timer", 0) >= params[difficulty]["interval"] - 12:
+        # CPUの攻撃直前だけ範囲を出す（常時出すと画面がうるさいため）
+        box(_attack_range_rect(enemy_x, enemy_y, -facing, enemy_attack_kind,
+                               enemy_char, g.get("enemy_katsuragi_barehand", False)), (255, 160, 40))
+    if curry_active:
+        box(pygame.Rect(curry_x, curry_y, 30, 44), (80, 255, 140))
+    if enemy_curry_active:
+        box(pygame.Rect(enemy_curry_x, enemy_curry_y, 30, 44), (80, 255, 140))
+    for ball in g.get("water_balls", []) + g.get("enemy_water_balls", []):
+        if ball[3] == 0:
+            box(pygame.Rect(ball[0] - 14, ball[1] - 14, 28, 28), (80, 255, 140))
+    if g.get("mur_super_ball") is not None:
+        b = mur_super_ball
+        box(pygame.Rect(b[0] - 44, b[1] - 44, 88, 88), (80, 255, 140))
+    if g.get("flag_timer", 0) > 0:
+        box(pygame.Rect(player_x + 35 if facing == 1 else player_x - 125, player_y - 35, 140, 120), (80, 255, 140))
+    if g.get("enemy_flag_timer", 0) > 0:
+        edir = -facing
+        box(pygame.Rect(enemy_x + 35 if edir == 1 else enemy_x - 125, enemy_y - 35, 140, 120), (80, 255, 140))
+    if g.get("mur_sword_thrust_timer", 0) > 0:
+        box(pygame.Rect(player_x + 55 if facing == 1 else player_x - 5 - MUR_SWORD_REACH, player_y - 38, MUR_SWORD_REACH, MUR_SWORD_HEIGHT), (80, 255, 140))
+    if g.get("enemy_mur_sword_thrust_timer", 0) > 0:
+        edir = -facing
+        box(pygame.Rect(enemy_x + 55 if edir == 1 else enemy_x - 5 - MUR_SWORD_REACH, enemy_y - 38, MUR_SWORD_REACH, MUR_SWORD_HEIGHT), (80, 255, 140))
+    if g.get("komai_fire_timer", 0) > 0:
+        box(pygame.Rect(player_x + 45 if facing == 1 else player_x - 245, player_y - 25, 250, 85), (80, 255, 140))
+    if g.get("enemy_komai_fire_timer", 0) > 0:
+        edir = -facing
+        box(pygame.Rect(enemy_x + 45 if edir == 1 else enemy_x - 245, enemy_y - 25, 250, 85), (80, 255, 140))
+    screen.blit(overlay, (0, 0))
+    legend = move_small_font.render("判定表示  青:P1くらい判定  赤:P2くらい判定  黄:攻撃範囲  緑:飛び道具・必殺  F3でOFF", True, (255, 255, 255))
+    blit_centered_fit(legend, 122)  # 疲労/捌きゲージ(y=100)と重ならない位置
+def draw_invuln_indicator():
+    # 無敵時間の目印。以前は体の周りの四角枠だったため、判定表示OFFでも
+    # ヒットボックスが出ているように見えた。四角は判定表示ONの時だけにし、
+    # OFF時は足元の柔らかい光だけにする。
+    ticks = pygame.time.get_ticks()
+    if (ticks // 90) % 2 != 0:
+        return
+    g = globals()
+    for timer_key, x, y, crouch_key in (("player_invuln_timer", player_x, player_y, "crouching"),
+                                        ("enemy_invuln_timer", enemy_x, enemy_y, "enemy_crouching")):
+        if g.get(timer_key, 0) <= 0:
+            continue
+        if show_hitboxes:
+            pygame.draw.rect(screen, (120, 240, 255), _body_rect(x, y, g.get(crouch_key, False)).inflate(10, 10), 3)
+        else:
+            glow = pygame.Surface((86, 22), pygame.SRCALPHA)
+            pygame.draw.ellipse(glow, (120, 240, 255, 95), glow.get_rect())
+            pygame.draw.ellipse(glow, (220, 255, 255, 150), glow.get_rect().inflate(-28, -10))
+            screen.blit(glow, (x - 18, y + 72))
 announce_cache = {}
 def announce_surface(text):
     # ROUND / FIGHT! / P1 WIN! 用: 炎グラデーション＋オレンジ発光＋暗赤の縁取り、少し傾ける
@@ -127,12 +252,12 @@ def announce_surface(text):
         surf = pygame.transform.smoothscale(surf, (760, max(1, int(surf.get_height()*scale))))
     announce_cache[text] = surf
     return surf
-characters = ["black_jacket", "blue_suit", "long_coat", "white_tshirt", "blue_glasses", "beige_coat", "gray_hoodie"]
+characters = ["black_jacket", "blue_suit", "long_coat", "white_tshirt", "blue_glasses", "beige_coat", "gray_hoodie", "katana"]
 poses = ["idle","idle2","idle3","idle4","idle5","idle6","idle7","walk","walk2","walk3","walk4","walk5","walk6","walk7","jump","jump_kick","crouch","crouch_mid","crouch_punch","crouch_punch_mid","crouch_kick","crouch_kick_mid","punch_windup","punch","punch_recover","kick_windup","kick","kick_recover","guard","guard_hit","guard_hit_mid","hit","hit_mid","hit_heavy","ko","curry","curry_windup","curry_follow","dash","dash_mid","punch_seq1","punch_seq2","punch_seq3","punch_seq4","punch_seq5","punch_seq6","punch_seq7","punch_seq8","kick_seq1","kick_seq2","kick_seq3","kick_seq4","kick_seq5","kick_seq6","kick_seq7","kick_seq8","uppercut","heavy_punch","heavy_kick","air_punch","step_punch","step_kick"]
 # キャラ別フォルダ: characters/KOMAI/sprites/ など。無ければ旧 sprites_aligned/ を使う
 char_folders = {"black_jacket": "KOMAI", "blue_suit": "YAJU", "long_coat": "KMR",
                 "white_tshirt": "MUR", "blue_glasses": "Shankh", "beige_coat": "GT",
-                "gray_hoodie": "GAKInoShankh"}
+                "gray_hoodie": "GAKInoShankh", "katana": "Katsuragi"}
 def sprite_path(char, filename):
     new_path = os.path.join("characters", char_folders[char], "sprites", filename)
     if os.path.exists(new_path):
@@ -147,7 +272,7 @@ for char in characters:
         except (pygame.error, FileNotFoundError):
             # 新ポーズ画像が無い旧zipでも起動できるよう既存ポーズで代用
             fallback = {"uppercut":"punch","heavy_punch":"punch","heavy_kick":"kick",
-                        "air_punch":"punch","step_punch":"punch","step_kick":"kick"}[pose]
+                        "air_punch":"punch","step_punch":"punch","step_kick":"kick"}.get(pose, "idle")
             img = pygame.image.load(sprite_path(char, f"{fallback}.png")).convert_alpha()
         sprites[char][pose] = pygame.transform.smoothscale(img, (308, 268))
 # 2Pカラー: 写真の衣装色に合わせたパレット。敵側はいつもこの色で表示する
@@ -159,6 +284,7 @@ color_2p_palette = {
     "white_tshirt": (222, 0.75, 0.45, False),  # MUR: 紺Tシャツ
     "blue_glasses": (272, 0.65, 1.4, False),   # Shankh: 紫ジャケット
     "beige_coat": (342, 0.70, 0.55, False),    # GT: バーガンディコート
+    "katana": (212, 0.38, 2.7, False),         # 葛城: 黒Tシャツ→淡い青白（刀の銀は保持）
 }
 color_2p_shift = {"gray_hoodie": 80}  # GAKInoShankhは従来通り
 sprites_2p = {}
@@ -201,7 +327,8 @@ def get_2p_image(char, pose):
     if char not in sprites_2p:
         sprites_2p[char] = {}
     if pose not in sprites_2p[char]:
-        sprites_2p[char][pose] = make_2p_image(sprites[char][pose], char)
+        sprites_2p[char][pose] = make_2p_image(sprites[char][pose], char,
+                                               preserve_blade=(char == "katana"))
     return sprites_2p[char][pose]
 player_char = "blue_glasses"
 enemy_char = "gray_hoodie"
@@ -407,6 +534,38 @@ def get_enemy_yaju_skill_image(name):
         enemy_yaju_skill_cache[name] = make_2p_image(yaju_skill_sprites[name], "blue_suit", preserve_red=True, preserve_pale=True)
     return enemy_yaju_skill_cache[name]
 
+# --- 葛城固有スキル用画像（characters/Katsuragi/skills/、無ければ既存ポーズで代用） ---
+katsuragi_skill_sprites = {}
+for _name in ("barehand_idle", "barehand_walk", "barehand_punch", "barehand_kick",
+              "barehand_guard", "barehand_crouch", "mikiri", "plant_sword",
+              "pickup_sword", "super_charge", "super_dash", "sword_planted",
+              "slash_effect"):
+    _path = os.path.join("characters", "Katsuragi", "skills", _name + ".png")
+    if os.path.exists(_path):
+        katsuragi_skill_sprites[_name] = pygame.image.load(_path).convert_alpha()
+enemy_katsuragi_skill_cache = {}
+def get_enemy_katsuragi_skill_image(name):
+    # 敵葛城も2Pカラー。ただし刀の銀色はそのまま
+    if name not in enemy_katsuragi_skill_cache:
+        enemy_katsuragi_skill_cache[name] = make_2p_image(katsuragi_skill_sprites[name], "katana", preserve_blade=True)
+    return enemy_katsuragi_skill_cache[name]
+def draw_slash_wave(cx, cy, direction, purple=False):
+    # 葛城の斬撃波（飛び道具キー）。P2は紫がかった斬撃
+    img = katsuragi_skill_sprites.get("slash_effect")
+    if img is not None:
+        wave = pygame.transform.smoothscale(img, (76, 64))
+        if direction < 0:
+            wave = pygame.transform.flip(wave, True, False)
+        screen.blit(wave, (cx - 38, cy - 32))
+        return
+    col = (205, 150, 255) if purple else (190, 235, 255)
+    for r, w in ((30, 7), (22, 5), (14, 4)):
+        rect = pygame.Rect(cx - r, cy - r, r * 2, r * 2)
+        if direction > 0:
+            pygame.draw.arc(screen, col, rect, -1.25, 1.25, w)
+        else:
+            pygame.draw.arc(screen, col, rect, 1.89, 4.39, w)
+
 def beast_pose_for(pose, ticks, attack_kind=""):
     # ビースト化中は全ポーズ（待機・歩き・ジャンプ・しゃがみ・攻撃・ガード・被弾・KO・カレー）を獣姿にする
     if pose.startswith("idle"):
@@ -598,6 +757,9 @@ def player_damage(base):
         return max(1, int(round(base * 1.2)))
     if player_char == "black_jacket":
         return max(1, int(round(base * 1.6)))
+    if player_char == "katana":
+        # 葛城: 刀モードは斬撃で1.05倍、素手は高火力1.3倍（速くて重い代わり射程が短い）
+        return max(1, int(round(base * (1.3 if katsuragi_barehand else 1.05))))
     return base
 
 def enemy_damage(base):
@@ -616,6 +778,8 @@ def enemy_damage(base):
         return max(1, int(round(base * 1.2)))
     if enemy_char == "black_jacket":
         return max(1, int(round(base * 1.6)))
+    if enemy_char == "katana":
+        return max(1, int(round(base * (1.3 if enemy_katsuragi_barehand else 1.05))))
     return base
 
 def spawn_clash_effect(cx, cy):
@@ -677,13 +841,15 @@ player_wins = 0
 enemy_wins = 0
 round_counted = False
 difficulty = "NORMAL"
+# CPUの攻撃間隔(interval)はフィードバックを受けて全体に少し長くした。
+# INSANE/BEASTは従来の鬼畜さを残すため最小限の調整にとどめる。
 params = {
-    "EASY" : {"speed":3,"interval":60,"guard":20},
-    "NORMAL" : {"speed":4,"interval":40,"guard":40},
-    "HARD" : {"speed":5,"interval":30,"guard":60},
-    "ONI" : {"speed":6,"interval":22,"guard":80},
-    "INSANE" : {"speed":10,"interval":10,"guard":98},
-    "BEAST" : {"speed":81,"interval":8,"guard":99.999999}
+    "EASY" : {"speed":3,"interval":75,"guard":20},
+    "NORMAL" : {"speed":4,"interval":52,"guard":40},
+    "HARD" : {"speed":5,"interval":38,"guard":60},
+    "ONI" : {"speed":6,"interval":28,"guard":80},
+    "INSANE" : {"speed":10,"interval":14,"guard":98},
+    "BEAST" : {"speed":81,"interval":10,"guard":99.999999}
 }
 enemy_guard_timer = 0
 enemy_crouch_timer = 0
@@ -696,6 +862,19 @@ enemy_stun = 0
 player_stun = 0
 player_down_timer = 0  # GTドロップキック等で転倒中（koポーズ・行動不可）
 enemy_down_timer = 0
+# 無敵時間: 被弾直後の短い無敵（追撃・はめ防止）と、転倒からの起き上がり無敵。
+# 多段技（カレーの雨/コマファイアー/拳連打/つかみ攻撃/GAKI超必殺）は被弾直後無敵の対象外で、
+# 技の本来の多段ヒットはそのまま入る。起き上がり無敵は多段技も止める（GAKI確定勝利だけ例外）。
+POST_HIT_INVULN_FRAMES = 10
+WAKEUP_INVULN_FRAMES = 36
+player_invuln_timer = 0
+enemy_invuln_timer = 0
+player_wakeup_invuln = False
+enemy_wakeup_invuln = False
+_frame_start_player_stun = 0
+_frame_start_enemy_stun = 0
+_frame_start_player_hit_heavy = False
+_frame_start_enemy_hit_heavy = False
 attack_timer = 0
 dash_timer = 0
 dash_direction = 1
@@ -737,11 +916,13 @@ player_hp = 240
 enemy_timer = 1
 enemy_attack = 1
 curry_active = False
+curry_owner_char = "blue_glasses"  # 飛び道具の見た目（葛城は斬撃波）
 curry_x = 0
 curry_y = 0
 curry_pressed = False
 curry_direction = 1
 enemy_curry_active = False
+enemy_curry_owner_char = "blue_glasses"
 enemy_curry_x = 0
 enemy_curry_y = 0
 enemy_curry_direction = - 1
@@ -793,6 +974,8 @@ p2_just_guard = False
 p2_attack_timer = 0
 p2_attack_total = 1
 p2_attack_kind = ""
+p2_punch_pressed = False    # P2通常技の入力保持（硬直中に押しても硬直明けに出る。P1と同じ）
+p2_kick_pressed = False
 p2_pending_kind = ""
 p2_pending_timer = 0
 p2_jump_used = False
@@ -814,6 +997,22 @@ fullscreen = False
 combo_count = 0
 combo_damage = 0
 combo_timer = 0
+combo_active = False        # P1コンボ継続中（相手がのけぞり中）。補正・追撃判定に使う
+p2_combo_count = 0
+p2_combo_damage = 0
+p2_combo_timer = 0
+p2_combo_active = False     # P2（2P VS人間）コンボ継続中
+# SF風コンボ状態: history=ターゲット進行 / window=ターゲット受付 / cancel_window=必殺キャンセル受付
+# connection=直近のつなぎ方(TARGET/LINK/CANCEL)
+def _new_combo_route_state():
+    return {"history": [], "window": 0, "cancel_window": 0, "last_kind": "",
+            "connection": "", "flash": 0, "flash_text": "", "advantage": 0, "blocked": False}
+p1_route = _new_combo_route_state()
+p2_route = _new_combo_route_state()
+p1_buffered_kind = ""       # 目押し用入力バッファ（硬直中に押した通常技を硬直明けに出す）
+p1_buffer_timer = 0
+p2_buffered_kind = ""
+p2_buffer_timer = 0
 damage_popups = []
 # Shankh固有スキル状態
 shankh_parry_timer = 0
@@ -1077,6 +1276,8 @@ def gaki_register_success(owner, reason="捌き成功"):
     global player_sabaki_count, enemy_sabaki_count
     global player_mirror_pose_timer, enemy_mirror_pose_timer
     global cutin_timer, cutin_owner, cutin_kind, skill_text, skill_text_timer
+    global combo_count, combo_damage, combo_timer, combo_active
+    global p2_combo_count, p2_combo_damage, p2_combo_timer, p2_combo_active
     if game_over or gaki_super_timer > 0 or cutin_kind == "gaki_super":
         return
     if owner == "player":
@@ -1088,6 +1289,11 @@ def gaki_register_success(owner, reason="捌き成功"):
         enemy_mirror_pose_timer = 22
         count = enemy_sabaki_count
     gaki_move_behind(owner)
+    # GAKIのコンボは攻撃ではなく捌きの連続成功として数える
+    if owner == "player":
+        combo_count = count; combo_damage = 0; combo_active = True; combo_timer = COMBO_DISPLAY_LINGER_FRAMES
+    else:
+        p2_combo_count = count; p2_combo_damage = 0; p2_combo_active = True; p2_combo_timer = COMBO_DISPLAY_LINGER_FRAMES
     skill_text = f"{reason}！ 捌き{count}/{GAKI_SABAKI_MAX}"
     skill_text_timer = 65
     print(("P1 " if owner == "player" else "P2 ") + reason + f"！ ダメージ0・背後へ 捌きゲージ {count}/{GAKI_SABAKI_MAX}")
@@ -1102,6 +1308,51 @@ def gaki_register_success(owner, reason="捌き成功"):
         skill_text = ""
         skill_text_timer = 0
         print(("P1 " if owner == "player" else "P2 ") + "捌き10回！ 自動超必殺 ロケットランチャー＆マシンガン！")
+# 葛城固有状態（刀1本で戦う。ガードで飛び道具を跳ね返す）
+# U:見切り(1/5) 相手の攻撃を見切って1秒スタン / I:素手(1/3) 刀を地面に突き刺して素手で戦う
+#   素手は攻撃・移動が速い代わり射程が短く、跳ね返しと斬撃波は使えない。
+#   刀の近くでもう一度Iを押すと無料で刀を拾える / SPACE:超必殺「動くと当たらないだろ！？」
+#   SPACE長押しでチャージ→離すと前方へダッシュして壁まで行き、反対の壁から戻ってくる（2回当たる）
+katsuragi_barehand = False
+katsuragi_sword_x = None        # 突き刺した刀のx座標（素手中だけ）
+katsuragi_mikiri_timer = 0
+katsuragi_plant_timer = 0       # 刀を刺す/拾うモーション残り
+katsuragi_plant_pending = ""    # "plant" / "pickup"（モーション完了で切り替わる）
+katsuragi_super_state = ""      # "" / "charge" / "dash1" / "wait" / "dash2"
+katsuragi_super_charge = 0
+katsuragi_super_timer = 0
+katsuragi_super_dir = 1
+katsuragi_super_hit_done = True
+enemy_katsuragi_barehand = False
+enemy_katsuragi_sword_x = None
+enemy_katsuragi_mikiri_timer = 0
+enemy_katsuragi_plant_timer = 0
+enemy_katsuragi_plant_pending = ""
+enemy_katsuragi_super_state = ""
+enemy_katsuragi_super_charge = 0
+enemy_katsuragi_super_timer = 0
+enemy_katsuragi_super_dir = -1
+enemy_katsuragi_super_hit_done = True
+def clear_katsuragi_state():
+    global katsuragi_barehand, katsuragi_sword_x, katsuragi_mikiri_timer
+    global katsuragi_plant_timer, katsuragi_plant_pending
+    global katsuragi_super_state, katsuragi_super_charge, katsuragi_super_timer
+    global katsuragi_super_hit_done
+    global enemy_katsuragi_barehand, enemy_katsuragi_sword_x, enemy_katsuragi_mikiri_timer
+    global enemy_katsuragi_plant_timer, enemy_katsuragi_plant_pending
+    global enemy_katsuragi_super_state, enemy_katsuragi_super_charge
+    global enemy_katsuragi_super_timer, enemy_katsuragi_super_hit_done
+    katsuragi_barehand = False; katsuragi_sword_x = None; katsuragi_mikiri_timer = 0
+    katsuragi_plant_timer = 0; katsuragi_plant_pending = ""
+    katsuragi_super_state = ""; katsuragi_super_charge = 0; katsuragi_super_timer = 0
+    katsuragi_super_hit_done = True
+    enemy_katsuragi_barehand = False; enemy_katsuragi_sword_x = None
+    enemy_katsuragi_mikiri_timer = 0
+    enemy_katsuragi_plant_timer = 0; enemy_katsuragi_plant_pending = ""
+    enemy_katsuragi_super_state = ""; enemy_katsuragi_super_charge = 0
+    enemy_katsuragi_super_timer = 0; enemy_katsuragi_super_hit_done = True
+frame_player_mikiri = False
+frame_enemy_mikiri = False
 # そのフレームに有効だった防御状態（被弾後処理で使う）
 frame_player_counter = False
 frame_enemy_counter = False
@@ -1144,7 +1395,7 @@ FLAG_COST = 25        # フラッグアタック: ゲージの1/4
 CURRY_FIST_COST = 25  # カレー拳強化: ゲージの1/4
 MUR_COST = 100 / 3    # MURの通常必殺（つかみ/剣/バリア）: ゲージの1/3
 # 攻撃を当てた時のゲージ増加倍率。MUR/YAJUは0.65倍、GTは0.85倍、Shankhは少し遅く0.9倍、他は等倍
-GAUGE_GAIN_MULT = {"white_tshirt": 0.65, "blue_suit": 0.65, "beige_coat": 0.85, "blue_glasses": 0.9}
+GAUGE_GAIN_MULT = {"white_tshirt": 0.65, "blue_suit": 0.65, "beige_coat": 0.85, "blue_glasses": 0.9, "katana": 0.8}
 KOMAI_COUNTER_COST = 25       # KOMAIカウンター: ゲージの1/4
 KOMAI_ARMOR_COST = 25         # KOMAIスーパーアーマー付与: ゲージの1/4
 KOMAI_COLA_COST = 100 / 3     # KOMAIコーラ: ゲージの1/3
@@ -1164,6 +1415,13 @@ YAJU_BEAST_EXPLOSION_DAMAGE = 30  # ビースト化の瞬間の爆発（そこ�
 YAJU_BEAST_EXPLOSION_CHIP = 8     # 爆発をガードした時のダメージ
 YAJU_BEAST_EXPLOSION_RADIUS = 185 # 爆発が届く距離（中心同士）
 YAJU_SLEEP_FRAMES = 300       # アイスティーの睡眠時間（5秒）
+KATSURAGI_MIKIRI_COST = 100 / 5   # 葛城・見切り: ゲージの1/5
+KATSURAGI_BAREHAND_COST = 100 / 3 # 葛城・素手: ゲージの1/3（刀を拾うのは無料）
+KATSURAGI_MIKIRI_STUN = 60        # 見切り成功で相手が1秒スタン
+KATSURAGI_MIKIRI_WINDOW = 22      # 見切りの受付（弱体化を戻して22F。空振り硬直も22F）
+KATSURAGI_MIKIRI_RANGE = 300      # 見切りが反応する距離（弱体化を戻して300）
+KATSURAGI_MIKIRI_PROJECTILE_RANGE = 180  # 見切りが飛び道具に反応する距離
+KATSURAGI_PICKUP_RANGE = 85       # 刀を拾える距離（中心同士）
 GT_GAUGE_FILL = 100 / (20 * 60)  # GTは必殺技ゲージが20秒で自動でMAXまで溜まる（攻撃を当てても0.85倍で増える）
 GT_RECOVERY_MULT = 0.45       # GT通常技の硬直倍率（攻撃速度が糞速い）
 KOMAI_ARMOR_FRAMES = 300      # アーマー付与の持続（5秒）。付与中は常時アーマーで全ての攻撃でひるまない
@@ -1195,20 +1453,291 @@ MUR_STARTUP = {            # MUR通常技の発生（フレーム）。以前は
 # P1論理キー J=弱パンチ K=弱キック Shift+J/K=強 ステップ後 前+J/K=踏み込み 後+J=対空アッパー 後+K=足払い
 # 空中 J=空中パンチ K=空中キック X+K=急降下キック（空中技は1ジャンプに1回。2P VS P1はF/G）
 ATTACKS = {
-    "light_punch":   {"name":"弱パンチ",     "dmg":10, "chip":2, "rec":15, "stun":12,  "kb":3, "stop":2, "reach":38, "y":18,  "h":24},
-    "heavy_punch":   {"name":"強パンチ",     "dmg":22, "chip":4, "rec":38, "stun":20, "kb":7, "stop":5, "reach":42, "y":16,  "h":28},
-    "forward_punch": {"name":"踏み込み突き", "dmg":11, "chip":2, "rec":18, "stun":13, "kb":5, "stop":3, "reach":55, "y":18,  "h":24, "step":20},
-    "back_punch":    {"name":"対空アッパー", "dmg":13, "chip":2, "rec":24, "stun":16, "kb":4, "stop":4, "reach":38, "y":-38, "h":76, "launch":-9},
-    "light_kick":    {"name":"弱キック",     "dmg":15, "chip":3, "rec":22, "stun":16, "kb":4, "stop":3, "reach":52, "y":48,  "h":22},
-    "heavy_kick":    {"name":"強キック",     "dmg":28, "chip":5, "rec":46, "stun":24, "kb":9, "stop":6, "reach":58, "y":44,  "h":26},
-    "forward_kick":  {"name":"踏み込み蹴り", "dmg":14, "chip":3, "rec":21, "stun":15, "kb":6, "stop":4, "reach":62, "y":46,  "h":24, "step":24},
-    "back_kick":     {"name":"足払い",       "dmg":12, "chip":2, "rec":24, "stun":18, "kb":5, "stop":4, "reach":58, "y":62,  "h":20, "low":True, "launch":-5, "step":-10},
-    "crouch_punch":  {"name":"しゃがみパンチ","dmg":8, "chip":2, "rec":10, "stun":10, "kb":3, "stop":3, "reach":38, "y":50,  "h":20, "low":True},
-    "crouch_kick":   {"name":"しゃがみキック","dmg":15,"chip":3, "rec":22, "stun":16, "kb":6, "stop":4, "reach":52, "y":60,  "h":20, "low":True},
-    "air_punch":     {"name":"空中パンチ",   "dmg":8,  "chip":2, "rec":14, "stun":10, "kb":4, "stop":3, "reach":40, "y":16,  "h":26},
-    "jump_kick":     {"name":"空中キック",   "dmg":13, "chip":3, "rec":18, "stun":14, "kb":6, "stop":4, "reach":55, "y":44,  "h":26},
-    "dive_kick":     {"name":"急降下キック", "dmg":14, "chip":3, "rec":20, "stun":15, "kb":6, "stop":4, "reach":55, "y":48,  "h":30},
+    # startup=発生 / rec=ヒット後の残り硬直 / stun=のけぞり。stun-rec が目押しリンクの有利フレーム。
+    # cancel=True の通常技だけ、ヒット/ガード直後に必殺技・飛び道具・超必殺で硬直をキャンセルできる。
+    "light_punch":   {"name":"弱パンチ",     "dmg":10, "chip":2, "startup":4,  "rec":12, "stun":18, "kb":3, "stop":2, "reach":38, "y":18,  "h":24, "cancel":True},
+    "heavy_punch":   {"name":"強パンチ",     "dmg":22, "chip":4, "startup":9,  "rec":30, "stun":25, "kb":7, "stop":5, "reach":42, "y":16,  "h":28, "cancel":True},
+    "forward_punch": {"name":"踏み込み突き", "dmg":11, "chip":2, "startup":6,  "rec":16, "stun":21, "kb":5, "stop":3, "reach":55, "y":18,  "h":24, "step":20, "cancel":True},
+    "back_punch":    {"name":"対空アッパー", "dmg":13, "chip":2, "startup":7,  "rec":24, "stun":18, "kb":4, "stop":4, "reach":38, "y":-38, "h":76, "launch":-9},
+    "light_kick":    {"name":"弱キック",     "dmg":15, "chip":3, "startup":6,  "rec":16, "stun":23, "kb":4, "stop":3, "reach":52, "y":48,  "h":22, "cancel":True},
+    "heavy_kick":    {"name":"強キック",     "dmg":28, "chip":5, "startup":11, "rec":36, "stun":27, "kb":9, "stop":6, "reach":58, "y":44,  "h":26},
+    "forward_kick":  {"name":"踏み込み蹴り", "dmg":14, "chip":3, "startup":7,  "rec":19, "stun":21, "kb":6, "stop":4, "reach":62, "y":46,  "h":24, "step":24},
+    "back_kick":     {"name":"足払い",       "dmg":12, "chip":2, "startup":7,  "rec":24, "stun":18, "kb":5, "stop":4, "reach":58, "y":62,  "h":20, "low":True, "launch":-5, "step":-10},
+    "crouch_punch":  {"name":"しゃがみパンチ","dmg":8, "chip":2, "startup":4,  "rec":10, "stun":16, "kb":3, "stop":3, "reach":38, "y":50,  "h":20, "low":True, "cancel":True},
+    "crouch_kick":   {"name":"しゃがみキック","dmg":15,"chip":3, "startup":7,  "rec":18, "stun":23, "kb":6, "stop":4, "reach":52, "y":60,  "h":20, "low":True, "cancel":True},
+    "air_punch":     {"name":"空中パンチ",   "dmg":8,  "chip":2, "startup":4,  "rec":14, "stun":14, "kb":4, "stop":3, "reach":40, "y":16,  "h":26},
+    "jump_kick":     {"name":"空中キック",   "dmg":13, "chip":3, "startup":6,  "rec":18, "stun":18, "kb":6, "stop":4, "reach":55, "y":44,  "h":26},
+    "dive_kick":     {"name":"急降下キック", "dmg":14, "chip":3, "startup":5,  "rec":20, "stun":19, "kb":6, "stop":4, "reach":55, "y":48,  "h":30},
 }
+# --- SF風コンボ（Ver.1.4.0。数値調整はここだけ触ればよい） ---
+# つなぎ方は3種類（ストリートファイター方式）:
+#  1) 目押しリンク: 弱技はヒット時に有利（のけぞり>硬直）。硬直が終わってから次の技を出し、
+#     発生が有利フレーム以内ならつながる。入力バッファ14Fで目押しを補助する。
+#  2) 必殺キャンセル: cancel=True の通常技がヒット/ガードした直後だけ、硬直を中断して
+#     飛び道具・必殺技・超必殺を出せる（通常技同士はキャンセルできない）。
+#  3) ターゲットコンボ: キャラごとの決まった順番（分岐あり）だけ、硬直を中断して次を出せる。
+# 空振りではどれも起きない。GTは怯ませない代わりターゲット/キャンセルでラッシュする。
+COMBO_INPUT_BUFFER_FRAMES = 14
+COMBO_TARGET_WINDOW_FRAMES = 18
+COMBO_CANCEL_WINDOW_FRAMES = 16
+# ダメージ補正: コンボ中の通常技の追撃だけに掛ける。2発目90%→3発目80%→…下限50%。
+# 単発・飛び道具・必殺技・多段技のダメージは変えない。
+COMBO_DAMAGE_SCALE_STEP = 0.10
+COMBO_DAMAGE_SCALE_MIN = 0.50
+# 押し戻し増加: 追撃ほど相手が離れて自然にコンボが終わる（1発ごとに+20%、上限2倍）。
+COMBO_KNOCKBACK_GROWTH = 0.20
+COMBO_KNOCKBACK_MAX_MULT = 2.0
+# のけぞり減衰: 通常技の追撃ほど相手ののけぞりが短くなる（2発目-2F、3発目-4F、…下限3F）。
+# 画面端で押し戻しが効かない時も無限コンボにならず自然に終わるための歯止め。
+COMBO_HITSTUN_DECAY_FRAMES = 2
+COMBO_HITSTUN_MIN_FRAMES = 3
+# コンボが途切れてから表示を消すまでの猶予（フレーム）
+COMBO_DISPLAY_LINGER_FRAMES = 45
+# キャラ別コンボ性能（Ver.1.3.0）: cancel=ヒット時残り硬直 / scale=追撃ダメージ補正
+# kb=押し戻し増加 / stun_bonus=通常技ののけぞり追加 / decay=追撃ごとののけぞり減衰
+COMBO_PROFILES = {
+    # KOMAI: 短く重い。補正が緩く一発が重い代わり、押し戻しが大きくすぐ離れる
+    "black_jacket": {"name":"重戦車コンボ", "cancel":6, "scale_step":0.04, "scale_min":0.75,
+                     "kb_growth":0.40, "kb_max":2.4, "stun_bonus":8, "decay":1,
+                     "route":"弱パンチ→強パンチ／弱パンチ→弱キック→強キック／しゃがみパンチ→強キック→コマファイアー"},
+    # YAJU: 標準より少し長く、ビースト化でさらに伸びる
+    "blue_suit":    {"name":"野獣コンボ", "cancel":3, "scale_step":0.07, "scale_min":0.55,
+                     "kb_growth":0.15, "kb_max":1.9, "stun_bonus":2, "decay":2,
+                     "route":"弱パンチ→弱キック→踏み込みキック／弱パンチ→弱パンチ→強パンチ→カレーバースト"},
+    # KMR: 中距離から稲妻で締める。押し戻し少なめ
+    "long_coat":    {"name":"落雷コンボ", "cancel":4, "scale_step":0.08, "scale_min":0.60,
+                     "kb_growth":0.10, "kb_max":1.7, "stun_bonus":3, "decay":2,
+                     "route":"弱キック→踏み込みパンチ／弱パンチ→弱キック→強パンチ→稲妻"},
+    # MUR: 最長。キャンセル最速・のけぞり長め、代わり補正がきつい
+    "white_tshirt": {"name":"便乗コンボ", "cancel":2, "scale_step":0.12, "scale_min":0.40,
+                     "kb_growth":0.08, "kb_max":1.6, "stun_bonus":4, "decay":1,
+                     "route":"しゃがみパンチ→弱パンチ→弱キック／しゃがみパンチ→弱パンチ→強パンチ→腕剣・つかみ"},
+    # Shankh: 基準のバランス型。カレー拳強化中はそのまま火力アップ
+    "blue_glasses": {"name":"カレーコンボ", "cancel":4, "scale_step":0.10, "scale_min":0.50,
+                     "kb_growth":0.20, "kb_max":2.0, "stun_bonus":1, "decay":2,
+                     "route":"弱パンチ→弱キック→強パンチ／弱パンチ→弱キック→しゃがみキック→カレーバースト・フラッグ"},
+    # GT: 相手は怯まないまま、短い間隔で当て続けるラッシュ型（反撃される危険と隣り合わせ）
+    "beige_coat":   {"name":"高速ラッシュ", "cancel":2, "scale_step":0.06, "scale_min":0.50,
+                     "kb_growth":0.05, "kb_max":1.4, "stun_bonus":0, "decay":0,
+                     "route":"弱パンチ→弱パンチ→弱キック／弱パンチ→弱キック→踏み込みキック→GTドリル"},
+    # GAKI: 攻撃コンボではなく、捌きを重ねるコンボ
+    "gray_hoodie":  {"name":"捌きコンボ", "cancel":4, "scale_step":0.10, "scale_min":0.50,
+                     "kb_growth":0.20, "kb_max":2.0, "stun_bonus":0, "decay":2,
+                     "route":"弱パンチ→弱キック（0ダメージ）＋捌き成功を重ねる（10回で確定勝利）"},
+    # 葛城: 刀の長い射程で刻む。素手は速い代わり射程が短い（発生・硬直は素手で短縮）
+    "katana":       {"name":"斬撃コンボ", "cancel":4, "scale_step":0.11, "scale_min":0.45,
+                     "kb_growth":0.18, "kb_max":1.9, "stun_bonus":0, "decay":2,
+                     "route":"弱パンチ（斬撃）→弱キック→強パンチ／しゃがみパンチ→弱パンチ→斬撃波・見切り"},
+}
+def combo_profile(char=None, beast=False):
+    prof = dict(COMBO_PROFILES.get(char, COMBO_PROFILES["blue_glasses"]))
+    if char == "blue_suit" and beast:
+        prof.update({"name":"ビーストコンボ", "cancel":2, "scale_step":0.05, "scale_min":0.60,
+                     "kb_growth":0.08, "stun_bonus":4, "decay":1})
+    return prof
+def combo_damage_scale(hits_so_far, char=None, beast=False):
+    prof = combo_profile(char, beast)
+    return max(prof["scale_min"], 1.0 - prof["scale_step"] * hits_so_far)
+def combo_knockback_mult(hits_so_far, char=None, beast=False):
+    prof = combo_profile(char, beast)
+    return min(prof["kb_max"], 1.0 + prof["kb_growth"] * hits_so_far)
+# ターゲットコンボ（分岐あり）: 同じ始動から複数の続きがある。順番通り押した時だけ硬直を中断できる。
+TARGET_COMBOS = {
+    "black_jacket": [["light_punch", "heavy_punch"],
+                     ["light_punch", "light_kick", "heavy_kick"],
+                     ["crouch_punch", "heavy_kick"]],
+    "blue_suit":    [["light_punch", "light_kick", "forward_kick"],
+                     ["light_punch", "light_punch", "heavy_punch"],
+                     ["crouch_punch", "light_punch", "light_kick"]],
+    "long_coat":    [["light_kick", "forward_punch"],
+                     ["light_punch", "light_kick", "heavy_punch"],
+                     ["crouch_punch", "light_kick", "heavy_punch"]],
+    "white_tshirt": [["crouch_punch", "light_punch", "light_kick"],
+                     ["crouch_punch", "light_punch", "heavy_punch"],
+                     ["light_punch", "light_punch", "light_kick"]],
+    "blue_glasses": [["light_punch", "light_kick", "heavy_punch"],
+                     ["light_punch", "light_kick", "crouch_kick"],
+                     ["crouch_punch", "light_punch", "light_kick"]],
+    "beige_coat":   [["light_punch", "light_punch", "light_kick"],
+                     ["light_punch", "light_kick", "forward_kick"],
+                     ["crouch_punch", "light_punch", "light_kick"]],
+    "gray_hoodie":  [["light_punch", "light_kick"],
+                     ["crouch_punch", "light_punch", "light_kick"]],
+    "katana":       [["light_punch", "light_kick", "heavy_punch"],
+                     ["light_punch", "light_punch", "forward_punch"],
+                     ["crouch_punch", "light_punch", "light_kick"]],
+}
+# キャンセル締め候補（表示用）: (技名, ボタン種別, ゲージ消費)
+COMBO_ENDERS = {
+    "black_jacket": [("コマファイアー", "m", KOMAI_FIRE_COST), ("チャージアタック", "projectile", 0),
+                     ("超必殺ショルダータックル", "super", 100)],
+    "blue_suit":    [("カレーバースト", "projectile", 0), ("超必殺ビースト", "u", 100),
+                     ("超必殺アイスティー", "i", 100)],
+    "long_coat":    [("カレーバースト", "projectile", 0), ("稲妻", "u", KMR_LIGHTNING_COST),
+                     ("超必殺なめてんじゃねーぞ", "super", KMR_SUPER_MIN_GAUGE)],
+    "white_tshirt": [("便乗バースト", "projectile", 0), ("つかみ", "u", MUR_COST),
+                     ("ぶち込んでやるぜ", "i", MUR_COST), ("超必殺巨大弾", "super", 100)],
+    "blue_glasses": [("カレーバースト", "projectile", 0), ("フラッグアタック", "i", FLAG_COST),
+                     ("超必殺カレーマシンガン", "super", 100)],
+    "beige_coat":   [("カレーバースト", "projectile", 0), ("GTドリル", "u", GT_DRILL_COST),
+                     ("ドロップキック", "o", GT_DROPKICK_COST), ("超必殺影分身", "super", 100)],
+    "gray_hoodie":  [("カレーバースト（0ダメージ）", "projectile", 0)],
+    "katana":       [("斬撃波", "projectile", 0), ("見切り", "u", KATSURAGI_MIKIRI_COST),
+                     ("超必殺動くと当たらないだろ！？", "super", 100)],
+}
+def target_next_options(char, history):
+    """history の続きとして押せるターゲット技の一覧（分岐は複数返る）。"""
+    options = []
+    for route in TARGET_COMBOS.get(char, []):
+        if route[:len(history)] == list(history) and len(route) > len(history):
+            nxt = route[len(history)]
+            if nxt not in options:
+                options.append(nxt)
+    return options
+def clear_combo_route(state):
+    state.update({"history": [], "window": 0, "cancel_window": 0, "last_kind": "",
+                  "advantage": 0, "blocked": False})
+def register_combo_hit(state, char, kind, blocked, clean, recovery_left, opponent_stun):
+    """通常技がヒット/ガードした時に、ターゲット受付とキャンセル受付を開く。"""
+    if not clean and not blocked:
+        clear_combo_route(state)
+        return
+    history = state["history"] + [kind]
+    if not any(route[:len(history)] == history for route in TARGET_COMBOS.get(char, [])):
+        history = [kind] if any(route[:1] == [kind] for route in TARGET_COMBOS.get(char, [])) else []
+    state["history"] = history
+    state["last_kind"] = kind
+    state["blocked"] = blocked
+    state["advantage"] = opponent_stun - recovery_left
+    state["window"] = COMBO_TARGET_WINDOW_FRAMES if target_next_options(char, history) else 0
+    state["cancel_window"] = (COMBO_CANCEL_WINDOW_FRAMES
+                              if ATTACKS.get(kind, {}).get("cancel") else 0)
+def consume_combo_cancel(state):
+    if state["cancel_window"] > 0:
+        state["connection"] = "CANCEL"
+        state["flash"] = 45
+        state["flash_text"] = "キャンセル！"
+    clear_combo_route(state)
+# コンボ案内（トレーニングモード専用。通常試合・2P VS・オンラインでは呼ばない）
+# トレーニングはAI戦キー配置（J/K/L/U/I/O/M/SPACE）固定なので、キー表記もそれに合わせる。
+COMBO_GUIDANCE_KEYS = {
+    "light_punch": "J", "heavy_punch": "Shift+J", "forward_punch": "ステップ後 前+J",
+    "back_punch": "後+J", "light_kick": "K", "heavy_kick": "Shift+K",
+    "forward_kick": "ステップ後 前+K", "back_kick": "後+K",
+    "crouch_punch": "X+J", "crouch_kick": "X+K",
+    "air_punch": "空中J", "jump_kick": "空中K", "dive_kick": "空中X+K",
+    "projectile": "L", "u": "U", "i": "I", "o": "O", "m": "M", "super": "SPACE",
+}
+def _combo_guidance_line(text, y, color):
+    surf = move_small_font.render(text, True, color)
+    if surf.get_width() > 756:
+        scale = 756 / surf.get_width()
+        surf = pygame.transform.smoothscale(
+            surf, (756, max(1, int(surf.get_height() * scale))))
+    screen.blit(surf, ((800 - surf.get_width()) // 2, y))
+def draw_combo_guidance_training(char, route, beast=False, barehand=False):
+    """トレーニング中だけ、画面下（操作ヘルプの上）にコンボ案内パネルを出す。
+
+    待機中はそのキャラの推奨ルート、ターゲット/キャンセル受付中は
+    現在の技・有利フレーム・次に押せる分岐・キャンセル締め候補・受付残りバーを出す。
+    """
+    prof = combo_profile(char, beast)
+    active = route["window"] > 0 or route["cancel_window"] > 0
+    panel = pygame.Rect(10, 306 if active else 330, 780, 80 if active else 56)
+    bg = pygame.Surface(panel.size, pygame.SRCALPHA)
+    bg.fill((4, 10, 28, 175))
+    screen.blit(bg, panel.topleft)
+    pygame.draw.rect(screen, (255, 205, 90) if active else (110, 170, 230), panel, 2)
+    if not active:
+        _combo_guidance_line(f"コンボ案内【{prof['name']}】推奨ルート", panel.y + 5,
+                             (170, 225, 255))
+        _combo_guidance_line(prof["route"], panel.y + 28, (255, 255, 220))
+        return
+    history = "→".join(ATTACKS[k]["name"] for k in route["history"] if k in ATTACKS)
+    current = ATTACKS.get(route["last_kind"], {}).get("name", history)
+    frame_text = (f"有利+{route['advantage']}F" if route["advantage"] >= 0
+                  else f"不利{route['advantage']}F")
+    if route["blocked"]:
+        frame_text += "（ガード時）"
+    title = f"コンボ案内【{prof['name']}】 {history or current}　{frame_text}"
+    _combo_guidance_line(title, panel.y + 4, (255, 230, 120))
+    next_options = target_next_options(char, route["history"]) if route["window"] > 0 else []
+    if next_options:
+        next_text = "次（ターゲット）：" + " ／ ".join(
+            f"{ATTACKS[k]['name']}({COMBO_GUIDANCE_KEYS.get(k, '?')})" for k in next_options)
+    elif not route["blocked"] and route["advantage"] > 0:
+        # 目押しリンク候補: 発生が有利フレーム以内の弱技
+        links = [k for k in ("light_punch", "crouch_punch", "light_kick")
+                 if normal_startup(char, k, beast=beast, barehand=barehand) <= route["advantage"]]
+        next_text = ("次（目押しリンク）：" + " ／ ".join(
+            f"{ATTACKS[k]['name']}({COMBO_GUIDANCE_KEYS[k]})" for k in links)) if links else "次：—"
+    else:
+        next_text = "次：—"
+    _combo_guidance_line(next_text, panel.y + 26, (190, 255, 205))
+    if route["cancel_window"] > 0:
+        enders = []
+        for name, button, _cost in COMBO_ENDERS.get(char, []):
+            if char == "blue_suit" and beast and button == "i":
+                continue  # ビースト中はアイスティー不可
+            if char == "katana" and barehand and button in ("projectile", "super"):
+                continue  # 素手中は斬撃波・超必殺不可
+            enders.append(f"{name}({COMBO_GUIDANCE_KEYS.get(button, '?')})")
+        cancel_text = "キャンセル締め：" + (" ／ ".join(enders) if enders else "—")
+    else:
+        cancel_text = "キャンセル締め：—（この技はキャンセル不可）"
+    _combo_guidance_line(cancel_text, panel.y + 48, (255, 205, 170))
+    # 受付残りバー（ターゲット18F / キャンセル16Fの長い方に合わせる）
+    remain = max(route["window"], route["cancel_window"])
+    total = max(COMBO_TARGET_WINDOW_FRAMES, COMBO_CANCEL_WINDOW_FRAMES)
+    bar = pygame.Rect(panel.x + 14, panel.bottom - 9, panel.width - 28, 5)
+    pygame.draw.rect(screen, (45, 55, 80), bar)
+    pygame.draw.rect(screen, (255, 205, 90),
+                     (bar.x, bar.y, max(0, int(bar.width * remain / total)), bar.height))
+def normal_startup(char, kind, beast=False, target=False, speed_up=False, barehand=False):
+    if char == "black_jacket":
+        startup = KOMAI_STARTUP.get(kind, 9)
+        if speed_up:
+            startup = max(2, startup // 2)
+    elif char == "white_tshirt":
+        startup = MUR_STARTUP.get(kind, 5)
+    elif char == "beige_coat" or beast:
+        startup = 2
+    elif char == "katana" and barehand:
+        # 素手は攻撃速度アップ（発生が速い）
+        startup = max(2, ATTACKS[kind].get("startup", 5) - 1)
+    elif char == "katana":
+        # 刀モードは斬撃が重い代わり発生が遅い（+2F。素手との速度差を付ける）
+        startup = ATTACKS[kind].get("startup", 5) + 2
+    else:
+        startup = ATTACKS[kind].get("startup", 5)
+    if target:
+        startup = min(startup, 4 if char == "black_jacket" else 3)
+    return startup
+def normal_recovery(char, kind, speed_up=False, barehand=False):
+    rec = ATTACKS[kind]["rec"]
+    if char == "black_jacket":
+        return max(7, int(rec * (0.80 if speed_up else 1.45)))
+    if char == "white_tshirt":
+        return max(7, int(rec * MUR_RECOVERY_MULT))
+    if char == "beige_coat":
+        return max(5, int(rec * GT_RECOVERY_MULT))
+    if char == "katana" and barehand:
+        return max(6, int(rec * 0.78))
+    if char == "katana":
+        # 刀モードは振り終わりの硬直も長め（1.25倍）
+        return max(8, int(rec * 1.25))
+    return rec
+def attack_reach(char, kind, barehand=False):
+    # 葛城: 刀モードは斬撃の射程が長い。素手は速い代わり射程が短い
+    reach = ATTACKS[kind]["reach"]
+    if char == "katana":
+        if barehand:
+            reach = max(18, reach - (16 if "punch" in kind else 10))
+        elif "punch" in kind:
+            reach = reach + 18
+        elif "kick" in kind:
+            reach = reach + 4
+    return reach
 PUNCH_KINDS = ("light_punch","heavy_punch","forward_punch","back_punch","air_punch")
 KICK_KINDS = ("light_kick","heavy_kick","forward_kick","back_kick","jump_kick","dive_kick")
 enemy_attack_kind = "light_punch"
@@ -1221,7 +1750,7 @@ prev_o = False
 prev_space = False
 prev_enemy_hp = 240
 prev_player_hp = 240
-char_names = {"black_jacket":"KOMAI","blue_suit":"YAJU","long_coat":"KMR","white_tshirt":"MUR","blue_glasses":"Shankh","beige_coat":"GT","gray_hoodie":"GAKInoShankh"}
+char_names = {"black_jacket":"KOMAI","blue_suit":"YAJU","long_coat":"KMR","white_tshirt":"MUR","blue_glasses":"Shankh","beige_coat":"GT","gray_hoodie":"GAKInoShankh","katana":"Katsuragi"}
 stages = [
     ("station", "夜の駅", (30,30,60), (55,55,95)),
     ("classroom", "教室", (210,190,150), (150,110,70)),
@@ -2001,7 +2530,19 @@ def online_state_sum():
     state = (round(player_x, 2), round(player_y, 2), round(enemy_x, 2), round(enemy_y, 2),
              round(player_hp, 2), round(enemy_hp, 2), round(super_gauge, 2),
              round(enemy_super_gauge, 2), player_wins, enemy_wins, time_left,
-             intro_timer, attack_timer, p2_attack_timer, bool(game_over))
+             intro_timer, attack_timer, p2_attack_timer, bool(game_over),
+             player_invuln_timer, enemy_invuln_timer,
+             combo_count, combo_damage, combo_active,
+             p2_combo_count, p2_combo_damage, p2_combo_active,
+             tuple(p1_route["history"]), p1_route["window"], p1_route["cancel_window"],
+             tuple(p2_route["history"]), p2_route["window"], p2_route["cancel_window"],
+             p1_buffered_kind, p1_buffer_timer, p2_buffered_kind, p2_buffer_timer,
+             player_stun, enemy_stun,
+             katsuragi_barehand, katsuragi_sword_x, katsuragi_mikiri_timer,
+             katsuragi_super_state, katsuragi_super_charge,
+             enemy_katsuragi_barehand, enemy_katsuragi_sword_x,
+             enemy_katsuragi_mikiri_timer, enemy_katsuragi_super_state,
+             enemy_katsuragi_super_charge)
     return hashlib.md5(repr(state).encode("utf-8")).hexdigest()[:12]
 
 def online_prepare_frame():
@@ -2129,7 +2670,7 @@ def online_setup_mode_off():
 def draw_online_setup():
     draw_stage_background()
     overlay = pygame.Surface((800, 450), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 165))
+    overlay.fill((0, 0, 0, 190))
     screen.blit(overlay, (0, 0))
     title = glow_text("ONLINE", mode_title_font, (255, 255, 255))
     screen.blit(title, ((800 - title.get_width()) // 2, 12))
@@ -2148,7 +2689,7 @@ def draw_online_setup():
         pygame.draw.rect(screen, (80, 80, 20) if selected else (16, 28, 58), rect)
         pygame.draw.rect(screen, (255, 220, 0) if selected else (90, 140, 220), rect, 3 if selected else 2)
         if labels[i]:
-            lab = move_small_font.render(labels[i], True, (180, 240, 255))
+            lab = move_small_font.render(labels[i], True, (205, 248, 255))
             screen.blit(lab, (rect.x - lab.get_width() - 12, rect.centery - lab.get_height() // 2))
         col = (150, 160, 175) if disabled else (255, 255, 255)
         val = small_font.render(values[i] + ("|" if selected and i in (1, 2, 3) and not disabled else ""), True, col)
@@ -2162,15 +2703,15 @@ def draw_online_setup():
         lines.insert(0, online_status)
     y = 390
     for line in lines[:4]:
-        t = move_small_font.render(line, True, (255, 240, 190) if line == online_status else (180, 240, 255))
+        t = move_small_font.render(line, True, (255, 240, 190) if line == online_status else (205, 248, 255))
         blit_centered_fit(t, y)
         y += 14
-    pygame.display.flip()
+    present_frame()
 
 def draw_online_waiting():
     draw_stage_background()
     overlay = pygame.Surface((800, 450), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 165))
+    overlay.fill((0, 0, 0, 190))
     screen.blit(overlay, (0, 0))
     title = glow_text("ONLINE", mode_title_font, (255, 255, 255))
     screen.blit(title, ((800 - title.get_width()) // 2, 40))
@@ -2187,7 +2728,7 @@ def draw_online_waiting():
         t = small_font.render(line, True, (255, 255, 255))
         blit_centered_fit(t, y)
         y += 38
-    pygame.display.flip()
+    present_frame()
 
 MAX_HP = 240  # 通常キャラのHP
 KOMAI_MAX_HP = 300  # KOMAIだけHP多め（重い一撃・遅い代わりにタフ）
@@ -2216,7 +2757,7 @@ def enemy_max_hp():
 paused = False
 pause_select = 0
 pause_snapshot = None
-pause_options = ["RESUME","MOVE LIST","MAIN MENU","CHARACTER SELECT","TITLE"]
+pause_options = ["RESUME","MOVE LIST","HITBOX","MAIN MENU","CHARACTER SELECT","TITLE"]
 round_end_timer = 0
 request_rematch = False
 match_end_lock_timer = 0  # 試合終了後、約3秒間はキー（と次戦クリック）を受け付けない
@@ -2246,28 +2787,31 @@ def draw_pause():
     if pause_snapshot is not None:
         screen.blit(pause_snapshot,(0,0))
     overlay = pygame.Surface((800,450), pygame.SRCALPHA)
-    overlay.fill((0,0,0,160))
+    overlay.fill((0,0,0,185))
     screen.blit(overlay,(0,0))
     title = glow_text("P A U S E",pause_title_font,(255,255,255))
-    screen.blit(title,((800-title.get_width())//2,70))
+    screen.blit(title,((800-title.get_width())//2,42))
     for i,name in enumerate(pause_options):
-        y = 132 + i*44
+        if name == "HITBOX":
+            name = "HITBOX: " + ("ON" if show_hitboxes else "OFF")
+        y = 104 + i*42
         col = (255,220,0) if i == pause_select else (255,255,255)
         t = glow_text(name,pause_font,col,(255,180,0) if i==pause_select else (0,120,200))
         pos = ((800-t.get_width())//2,y)
         if i == pause_select:
-            draw_selection_bar(t, pos, 340, 40)
+            draw_selection_bar(t, pos, 380, 40)
         screen.blit(t,pos)
     draw_mouse_back_button()
     g = guide_font.render("W/S・I/K or ARROWS / MOUSE: SELECT   F/; / ENTER / CLICK: OK   G/: / Esc / RIGHT-CLICK: BACK" if two_player else "W/S or ARROWS / MOUSE: SELECT   J / ENTER / CLICK: OK   K / Esc / RIGHT-CLICK: BACK",True,(255,255,180))
     blit_centered_fit(g,372)
-    pygame.display.flip()
+    present_frame()
 
 def reset_match():
     global player_x,player_y,velocity_y,on_ground,enemy_x,enemy_y,enemy_velocity_y,enemy_on_ground
     global player_hp,enemy_hp,game_over,time_left,frame_count,round_counted,player_wins,enemy_wins
     global enemy_timer,enemy_attack,curry_active,enemy_curry_active,curry_cooldown,hitstop,shake
     global enemy_stun,player_stun,attack_timer,enemy_vx,player_vx,combo_count,combo_damage,combo_timer,damage_popups
+    global combo_active,p2_combo_count,p2_combo_damage,p2_combo_timer,p2_combo_active
     global dive_kick_active,dive_kick_hit_done,enemy_dive_active,enemy_dive_hit_done
     clear_yaju_state()
     player_x=100; player_y=300; velocity_y=0; on_ground=True
@@ -2276,8 +2820,14 @@ def reset_match():
     player_wins=0; enemy_wins=0; enemy_timer=0; enemy_attack=1
     curry_active=False; enemy_curry_active=False; curry_cooldown=0; hitstop=0; shake=0
     enemy_stun=0; player_stun=0; attack_timer=0; enemy_vx=0; player_vx=0
+    global player_invuln_timer, enemy_invuln_timer, player_wakeup_invuln, enemy_wakeup_invuln
+    player_invuln_timer=0; enemy_invuln_timer=0; player_wakeup_invuln=False; enemy_wakeup_invuln=False
     dive_kick_active=False; dive_kick_hit_done=False; enemy_dive_active=False; enemy_dive_hit_done=False
-    combo_count=0; combo_damage=0; combo_timer=0; damage_popups=[]
+    combo_count=0; combo_damage=0; combo_timer=0; combo_active=False; damage_popups=[]
+    p2_combo_count=0; p2_combo_damage=0; p2_combo_timer=0; p2_combo_active=False
+    clear_combo_route(p1_route); clear_combo_route(p2_route)
+    p1_route["connection"]=""; p2_route["connection"]=""
+    p1_buffered_kind=""; p1_buffer_timer=0; p2_buffered_kind=""; p2_buffer_timer=0
     global announce_text,announce_timer,intro_timer,time_up,ko_timer,ko_angle,ko_vy,round_end_timer,match_end_lock_timer,request_rematch
     global shankh_parry_timer,parry_cooldown,parry_success_timer,flag_timer,flag_hit_done,flag_cooldown
     global curry_fist_timer,super_gauge,enemy_super_gauge,super_timer,super_hits,curry_rain,skill_text,skill_text_timer,curry_pose_timer
@@ -2293,12 +2843,15 @@ def reset_match():
     clear_kmr_state()
     clear_yaju_state()
     clear_gaki_state()
+    clear_katsuragi_state()
     global p2_guarding,p2_crouching,p2_guard_frames,p2_prev_guarding,p2_just_guard
     global p2_attack_timer,p2_attack_kind,p2_pending_kind,p2_pending_timer,p2_jump_used
+    global p2_punch_pressed,p2_kick_pressed
     global p2_tap_timer,p2_tap_direction,p2_curry_pressed,p2_curry_cooldown,p2_super_buffer
     global enemy_parry_timer,enemy_parry_cooldown,enemy_gaki_threat_button,enemy_gaki_threat_damage,enemy_gaki_threat_attempted
     p2_guarding=False; p2_crouching=False; p2_guard_frames=0; p2_prev_guarding=False; p2_just_guard=False
     p2_attack_timer=0; p2_attack_kind=""; p2_pending_kind=""; p2_pending_timer=0; p2_jump_used=False
+    p2_punch_pressed=False; p2_kick_pressed=False
     p2_tap_timer=0; p2_tap_direction=0; p2_curry_pressed=False; p2_curry_cooldown=0; p2_super_buffer=0
     enemy_parry_timer=0; enemy_parry_cooldown=0
     enemy_gaki_threat_button=""; enemy_gaki_threat_damage=0; enemy_gaki_threat_attempted=False
@@ -2371,9 +2924,16 @@ def draw_hp_bar(x, y, hp, enemy=False, max_hp=MAX_HP):
             fill = [(x+w-4-fill_w,y+4),(x+w-4,y+4),(x+w-4,y+h-4),(x+w-4-fill_w+slant*ratio,y+h-4)]
             hi = [(x+w-4-fill_w,y+4),(x+w-4,y+4),(x+w-4,y+10),(x+w-4-fill_w+slant*ratio*0.35,y+10)]
             lo = [(x+w-4-fill_w+slant*ratio*0.75,y+h-9),(x+w-4,y+h-9),(x+w-4,y+h-4),(x+w-4-fill_w+slant*ratio,y+h-4)]
-        pygame.draw.polygon(screen, (190,232,32), fill)
-        pygame.draw.polygon(screen, (250,255,150), hi)
-        pygame.draw.polygon(screen, (125,195,28), lo)
+        # HPが減ると黄色→赤に変わって危険が一目で分かる
+        if ratio <= 0.25:
+            fill_col, hi_col, lo_col = (235,45,35), (255,170,140), (160,25,25)
+        elif ratio <= 0.5:
+            fill_col, hi_col, lo_col = (245,180,30), (255,235,150), (190,120,20)
+        else:
+            fill_col, hi_col, lo_col = (190,232,32), (250,255,150), (125,195,28)
+        pygame.draw.polygon(screen, fill_col, fill)
+        pygame.draw.polygon(screen, hi_col, hi)
+        pygame.draw.polygon(screen, lo_col, lo)
     pygame.draw.polygon(screen, (225,232,240), outer, 3)
     accent = (35,120,255) if not enemy else (235,35,45)
     pygame.draw.line(screen, accent, (outer[3][0]+2, y+h+3), (outer[2][0]-2, y+h+3), 3)
@@ -2407,6 +2967,11 @@ def draw_special_gauge(x, y, gauge, enemy=False):
     pygame.draw.polygon(screen, (220,228,238), outer, 2)
 
 def draw_battle_hud():
+    # 明るいステージでもHP・ゲージが読めるよう、上下に半透明の暗い帯を敷く
+    for band_rect in ((0, 0, 800, 96), (0, 388, 800, 62)):
+        band = pygame.Surface((band_rect[2], band_rect[3]), pygame.SRCALPHA)
+        band.fill((4, 8, 22, 115))
+        screen.blit(band, band_rect[:2])
     # 顔アイコン
     screen.blit(get_portrait(player_char, False), (6, 6))
     screen.blit(get_portrait(enemy_char, True), (718, 6))
@@ -2505,6 +3070,8 @@ def get_cutin_character_image():
         img = gt_skill_sprites["clone"] if is_player else get_enemy_gt_skill_image("clone")
     elif char == "black_jacket" and "shoulder_tackle" in komai_skill_sprites:
         img = komai_skill_sprites["shoulder_tackle"] if is_player else get_enemy_komai_skill_image("shoulder_tackle")
+    elif char == "katana" and "super_charge" in katsuragi_skill_sprites:
+        img = katsuragi_skill_sprites["super_charge"] if is_player else get_enemy_katsuragi_skill_image("super_charge")
     elif char == "blue_glasses" and "curry_fist" in shankh_skill_sprites:
         img = shankh_skill_sprites["curry_fist"]
         if not is_player:
@@ -2593,6 +3160,9 @@ def draw_super_cutin():
     elif owner_char == "blue_suit":
         cutin_title = "アイスティー！"
         title_col, edge_col = (255, 205, 130), (105, 55, 5)
+    elif owner_char == "katana":
+        cutin_title = "動くと当たらないだろ！？"
+        title_col, edge_col = (190, 235, 255), (10, 40, 90)
     elif owner_char == "gray_hoodie":
         cutin_title = "ロケット＆マシンガン！"
         title_col, edge_col = (160, 240, 255), (10, 45, 90)
@@ -2622,7 +3192,7 @@ def draw_super_cutin():
     cx = text_center + int((-260 if is_player else 260) * (1 - min(1.0, p * 2.5)) ** 2)
     screen.blit(text_img, (cx - tw // 2, 222 - th // 2))
     owner_name = char_names[player_char if is_player else enemy_char]
-    sub = cutin_sub_font.render(owner_name + ("  SUPER  GIANT WATER BALL" if owner_char == "white_tshirt" else "  SUPER  SHOULDER TACKLE" if owner_char == "black_jacket" else "  SUPER  SHADOW CLONE" if owner_char == "beige_coat" else "  SUPER  FIST BARRAGE" if owner_char == "long_coat" else "  SUPER  BEAST" if owner_char == "blue_suit" and cutin_kind == "beast" else "  SUPER  ICE TEA" if owner_char == "blue_suit" else "  SUPER  ROCKET LAUNCHER + MACHINE GUN" if owner_char == "gray_hoodie" else "  SUPER  CURRY MACHINE GUN"),
+    sub = cutin_sub_font.render(owner_name + ("  SUPER  GIANT WATER BALL" if owner_char == "white_tshirt" else "  SUPER  SHOULDER TACKLE" if owner_char == "black_jacket" else "  SUPER  SHADOW CLONE" if owner_char == "beige_coat" else "  SUPER  FIST BARRAGE" if owner_char == "long_coat" else "  SUPER  BEAST" if owner_char == "blue_suit" and cutin_kind == "beast" else "  SUPER  ICE TEA" if owner_char == "blue_suit" else "  SUPER  ROCKET LAUNCHER + MACHINE GUN" if owner_char == "gray_hoodie" else "  SUPER  WALL DASH" if owner_char == "katana" else "  SUPER  CURRY MACHINE GUN"),
                                 True, (255, 240, 210))
     sub.set_alpha(int(255 * fade))
     screen.blit(sub, (text_center - sub.get_width() // 2, 292))
@@ -2634,8 +3204,13 @@ COMMON_MOVES = [
     "AI戦P1: A/D移動 Wジャンプ Xしゃがみ Sガード J弱P K弱K Shift+J/K強 L飛び道具 U/I/O必殺 SPACE超必殺",
     "2P P1: A/D移動 Wジャンプ Xしゃがみ Sガード F弱P G弱K 左Shift+F/G強 H飛び道具 R/T/Y必殺 SPACE超必殺",
     "2P P2: J/L移動 Iジャンプ ¥しゃがみ Kガード ;弱P :弱K 右Shift+;/:強 ]飛び道具 O/P/@必殺 Enter超必殺",
-    "ステップ後 前+弱P/弱K踏み込み　後+弱P対空アッパー　後+弱K足払い（下段）　ガード直後3Fはジャストガード",
-    "空中弱P/弱K空中技　空中しゃがみ+弱K急降下　空中ジャンプ+しゃがみ垂直落下　しゃがみ弱P/弱Kは下段",
+    "ステップ後 前+弱P/弱K踏み込み　後+弱P対空アッパー　後+弱K足払い（下段）　ガード直後3Fはジャストガード　F3:当たり判定表示",
+    "空中弱P/弱K空中技　空中しゃがみ+弱K急降下　空中ジャンプ+しゃがみ垂直落下　被弾直後と起き上がりは少し無敵　画面はドラッグで拡大縮小/F11全画面",
+    "コンボはストリートファイター方式の3種類。空振りではつながらない",
+    "目押しリンク: 弱パンチ/しゃがみパンチ/弱キックが当たると有利。硬直が終わる頃に次の弱技を押すとつながる（入力バッファあり）",
+    "必殺キャンセル: 弱技・強パンチ・しゃがみキックなどが当たった直後に飛び道具/必殺技/超必殺を押すと硬直を中断して出る",
+    "ターゲットコンボ: キャラごとの決まった順番（分岐あり）だけ硬直を中断して次が出る",
+    "コンボ案内（推奨ルート・次の分岐・キャンセル締め・有利フレーム）はトレーニングモード中だけ画面下に表示される",
 ]
 MOVE_LIST = {
     "black_jacket": ("HP300・攻撃力1.6倍。発生と硬直が遅い重戦車。技を出すと疲労が溜まり、MAXで3秒息切れスタン。", [
@@ -2646,17 +3221,20 @@ MOVE_LIST = {
         "M/B// コマファイアー（ゲージ1/3）：口から火炎放射の多段ヒット。炎で飛び道具を消す",
         "SPACE/SPACE/Enter 超必殺ショルダータックル：走る距離が長いほど強い。壁激突で0.5倍の範囲ダメージ。ジャンプで回避可",
         "強パンチ・強キックにもスーパーアーマー付き。飛び道具は持たない",
+        "ターゲット【重戦車】: 弱パンチ→強パンチ／弱パンチ→弱キック→強キック／しゃがみパンチ→強キック。締めはコマファイアーキャンセル",
     ]),
     "blue_suit": ("HP240・基本スペックはShankhと同じ。通常必殺がなく、超必殺が2つある。ゲージ増加は0.65倍で溜まりが少し遅い。", [
         "L/H/] カレーバースト：カレーライスを飛ばす（ゲージ消費なし）",
         "U/R/O 超必殺ビースト（ゲージMAX）：野獣化して戻れない。HPが6割になる代わり攻撃力2倍。変身時に爆発",
         "I/T/P 超必殺アイスティー（ゲージMAX）：相手を5秒眠らせて操作不能にする。ビースト化中は使えない",
+        "ターゲット【野獣】: 弱パンチ→弱キック→踏み込みキック／弱パンチ→弱パンチ→強パンチ。締めはカレーバーストキャンセル",
     ]),
     "long_coat": ("HP280・攻撃力1.35倍、発生は普通。タフで火力が高い。", [
         "L/H/] カレーバースト（ゲージ消費なし）",
         "U/R/O 稲妻（ゲージ1/5）：黒雲が相手を追って落雷。ジャンプでもしゃがみでもよけられない。ガードすれば0ダメージ",
         "I/T/P カウンター（ゲージ1/4）：構え中に受けた技を無効化し、その技の1.5倍で返す",
         "SPACE/SPACE/Enter 超必殺なめてんじゃねーぞ：ゲージ1/5から出せる（全消費、溜めた割合だけ連打が長い）。近距離必中",
+        "ターゲット【落雷】: 弱キック→踏み込みパンチ／弱パンチ→弱キック→強パンチ。締めは稲妻キャンセル",
     ]),
     "white_tshirt": ("HP240・攻撃力1.2倍。発生が少し遅い代わり硬直が短くコンボがつなげやすい。強攻撃はガード貫通。ゲージ増加は0.65倍で溜まりが少し遅い。", [
         "L/H/] 便乗バースト：カレーの代わりに低火力の水玉2連撃（ゲージ消費なし）",
@@ -2664,6 +3242,7 @@ MOVE_LIST = {
         "I/T/P ぶち込んでやるぜ！（ゲージ1/3）：腕から剣を生やして一振り。射程が長く、当たれば1.2秒スタン",
         "O/Y/@ おっそうだな（ゲージ1/3）：4秒間飛び道具を無効化。巨大弾も消せるがバリアは壊れる",
         "SPACE/SPACE/Enter 超必殺嘘つけ絶対見てたゾ！：巨大弾で大ダメージ。判定は低めなのでジャンプでよけられる",
+        "ターゲット【便乗】: しゃがみパンチ→弱パンチ→弱キック／しゃがみパンチ→弱パンチ→強パンチ。締めは腕剣・つかみキャンセル",
     ]),
     "blue_glasses": ("HP240・バランス型。カレーとフラッグで戦う主人公格。ゲージ増加は0.9倍で少し遅い。", [
         "L/H/] カレーバースト：口からカレーライスを飛ばす（ゲージ消費なし）",
@@ -2671,6 +3250,7 @@ MOVE_LIST = {
         "I/T/P フラッグアタック（ゲージ1/4）：インド国旗を両手で持ってハンマーみたいに叩きつける中段。しゃがみガード不可",
         "O/Y/@ カレー拳強化（ゲージ1/4）：5秒間攻撃力1.5倍",
         "SPACE/SPACE/Enter 超必殺カレーマシンガン：ステージ全体にカレーの雨＋追尾でほぼ必中",
+        "ターゲット【カレー】: 弱パンチ→弱キック→強パンチ／弱パンチ→弱キック→しゃがみキック。締めはカレー・フラッグキャンセル",
     ]),
     "beige_coat": ("HP205・攻撃速度が糞速い代わり、通常技で相手が怯まない。ゲージは20秒で自動MAX。攻撃を当てても増えるが、獲得量は0.85倍で他キャラより少し少ない。", [
         "L/H/] カレーバースト（ゲージ消費なし）",
@@ -2678,6 +3258,7 @@ MOVE_LIST = {
         "I/T/P ドラム（ゲージ1/4）：ドラムを叩き終わるとHP5%回復",
         "O/Y/@ ドロップキック（ゲージ1/4）：両足で蹴って相手が吹っ飛んで転ぶ（ダウン。KOMAIだけ吹っ飛ばず転ばない）",
         "SPACE/SPACE/Enter 超必殺影分身：3回分の攻撃を無効化し、煙を出して相手の背後から湧く",
+        "ターゲット【高速ラッシュ】: 弱パンチ→弱パンチ→弱キック／弱パンチ→弱キック→踏み込みキック。締めはGTドリルキャンセル",
     ]),
     "gray_hoodie": ("HP100・攻撃力0のネタキャラ。捌き10回成功で自動超必殺の確定勝利。捌きゲージはラウンドごとにリセット。", [
         "L/H/] カレーバースト：出るけど0ダメージ。相手の飛び道具と相殺したら捌き成功になる",
@@ -2685,12 +3266,22 @@ MOVE_LIST = {
         "　（AI戦P1は J/K/L/U/I/O/M/SPACE、2P P1は F/G/H/R/T/Y/B/SPACE、P2は ; : ] O P @ / Enter）。ダメージ0＋相手の背後へ回る",
         "連打・同時押しでは成功しない。最初に押したボタンが判定になる",
         "10回成功で自動超必殺ロケットランチャー＆マシンガン：追尾で相手HPを全部削って確定勝利",
+        "ターゲット【捌き】: 弱パンチ→弱キック（0ダメージ）。本命は捌き成功を重ねる（10回で確定勝利）",
+    ]),
+    "katana": ("葛城。HP240・刀1本で戦う剣士。刀モードは斬撃の射程が長く攻撃力1.05倍だが、発生・硬直が長めで攻撃速度は遅い。ゲージ増加0.8倍。立ちガードで相手の飛び道具を跳ね返せる（カレー・水玉・巨大弾）。", [
+        "L/H/] 斬撃波：刀から斬撃を飛ばす（ゲージ消費なし。素手中は出せない）",
+        "ガード：刀で受けると飛び道具を跳ね返す（素手中・しゃがみガードでは跳ね返せない）",
+        "U/R/O 見切り（ゲージ1/5）：構え中に相手の攻撃を見切ると無効化して相手が1秒スタン。受付22F・空振り硬直22Fで、相手の攻撃モーション中に出しても見切れる",
+        "I/T/P 素手（ゲージ1/3）：刀を地面に突き刺して素手で戦う。攻撃・移動が速く攻撃力1.3倍の高火力になる代わり射程が短くなり、跳ね返しと斬撃波は使えない",
+        "　刀の近くでもう一度 I/T/P を押すと無料で刀を拾える（遠いと拾えない）",
+        "SPACE/SPACE/Enter 超必殺「動くと当たらないだろ！？」（ゲージMAX・刀モードのみ）：SPACE長押しでチャージ→離すと前方へダッシュして壁まで行き、反対の壁から戻ってくる。往復で2回当たる。溜めるほど強い",
+        "ターゲット【斬撃】: 弱パンチ→弱キック→強パンチ／弱パンチ→弱パンチ→踏み込みパンチ。締めは斬撃波・見切りキャンセル",
     ]),
 }
 def draw_move_list():
     draw_stage_background()
     overlay = pygame.Surface((800, 450), pygame.SRCALPHA)
-    overlay.fill((5, 8, 24, 205))
+    overlay.fill((5, 8, 24, 228))
     screen.blit(overlay, (0, 0))
     title = glow_text("MOVE LIST", move_title_font, (255, 255, 255))
     screen.blit(title, ((800 - title.get_width()) // 2, 8))
@@ -2698,14 +3289,14 @@ def draw_move_list():
     char = characters[move_list_select]
     # キャラ切り替えタブ
     for i, c in enumerate(characters):
-        x = 28 + i * 108
+        x = 24 + i * 94
         selected = i == move_list_select
         t = char_name_font.render(char_names[c], True, (255, 220, 0) if selected else (220, 230, 245))
-        if t.get_width() > 100:  # GAKInoShankh など長い名前はタブ幅に収める
-            t = pygame.transform.smoothscale(t, (100, max(1, int(t.get_height() * 100 / t.get_width()))))
-        pos = (x + 48 - t.get_width() // 2, 56)
+        if t.get_width() > 84:  # GAKInoShankh など長い名前はタブ幅に収める
+            t = pygame.transform.smoothscale(t, (84, max(1, int(t.get_height() * 84 / t.get_width()))))
+        pos = (x + 45 - t.get_width() // 2, 56)
         if selected:
-            draw_selection_bar(t, pos, 104, 30, center_x=x + 48)
+            draw_selection_bar(t, pos, 92, 30, center_x=x + 45)
         screen.blit(t, pos)
     # 左にキャラ絵（P2カラーも並べる）
     img = pygame.transform.smoothscale(sprites[char]["idle"], (150, 131))
@@ -2729,13 +3320,13 @@ def draw_move_list():
             wrapped.append((line[:cut], col))
             line = line[cut:]
     global move_list_scroll
-    visible = 9
+    visible = 8
     move_list_scroll = max(0, min(move_list_scroll, max(0, len(wrapped) - visible)))
-    y = 120
+    y = 118
     for text, col in wrapped[move_list_scroll:move_list_scroll + visible]:
         t = move_body_font.render(text, True, col)
         screen.blit(t, (186, y))
-        y += 23
+        y += 25
     if len(wrapped) > visible:
         ind = move_small_font.render(f"W/S・↑/↓ スクロール {move_list_scroll + 1}-{min(len(wrapped), move_list_scroll + visible)}/{len(wrapped)}", True, (255, 220, 120))
         screen.blit(ind, (782 - ind.get_width(), 306))
@@ -2746,9 +3337,9 @@ def draw_move_list():
         t = move_small_font.render(line, True, (255, 240, 190))
         screen.blit(t, (24, cy))
         cy += 16
-    guide = move_small_font.render("A/D・J/L・←/→ / タブクリック: キャラ切替　W/S・I/K・↑/↓ / ホイール: スクロール　G・:・Tab・Esc / 右クリック: 戻る　F11: フルスクリーン" if two_player else "A/D・←/→ / タブクリック: キャラ切替　W/S・↑/↓ / ホイール: スクロール　K・J・Enter・Esc / 右クリック: 戻る　F11: フルスクリーン", True, (180, 240, 255))
+    guide = move_small_font.render("A/D・J/L・←/→ / タブクリック: キャラ切替　W/S・I/K・↑/↓ / ホイール: スクロール　G・:・Tab・Esc / 右クリック: 戻る　F11: フルスクリーン" if two_player else "A/D・←/→ / タブクリック: キャラ切替　W/S・↑/↓ / ホイール: スクロール　K・J・Enter・Esc / 右クリック: 戻る　F11: フルスクリーン", True, (205, 248, 255))
     blit_centered_fit(guide, 428)
-    pygame.display.flip()
+    present_frame()
 
 def draw_title():
     if title_bg_img is not None:
@@ -2756,7 +3347,7 @@ def draw_title():
     else:
         draw_stage_background()
     overlay = pygame.Surface((800, 450), pygame.SRCALPHA)
-    overlay.fill((8, 12, 34, 70))
+    overlay.fill((8, 12, 34, 95))
     screen.blit(overlay, (0, 0))
     if title_logo_img is not None:
         screen.blit(title_logo_img, ((800-title_logo_img.get_width())//2, 8))
@@ -2772,17 +3363,17 @@ def draw_title():
         screen.blit(title_right_img, (800 - title_right_img.get_width() - 4, 202))
     if (pygame.time.get_ticks() // 550) % 2 == 0:
         draw_outlined_text("J / ENTER / クリック でスタート", font, (255, 255, 255), (0, 0, 0), (400, 348), 3)
-    _fs = move_small_font.render("F11: フルスクリーン", True, (190, 225, 255))
+    _fs = move_small_font.render("F11: フルスクリーン　F3: 当たり判定表示", True, (205, 240, 255))
     screen.blit(_fs, ((800 - _fs.get_width()) // 2, 420))
     _ver = move_small_font.render("Ver. " + GAME_VERSION, True, (190, 225, 255))
     screen.blit(_ver, (800 - _ver.get_width() - 10, 420))
     # 技の説明はトレーニングモードでのみ表示する
-    pygame.display.flip()
+    present_frame()
 
 def draw_select():
     draw_stage_background()
     overlay = pygame.Surface((800,450), pygame.SRCALPHA)
-    overlay.fill((0,0,0,110 if select_step == 3 else 150))
+    overlay.fill((0,0,0,140 if select_step == 3 else 175))
     screen.blit(overlay,(0,0))
     if select_step == 0:
         title_text = "MODE SELECT"
@@ -2796,21 +3387,21 @@ def draw_select():
     draw_mouse_back_button("← タイトル" if select_step == 0 else "← 戻る")
     if select_step==0:
         for i,name in enumerate(mode_list):
-            y=70+i*29
+            y=68+i*31
             col=(255,220,0) if i==mode_select else (255,255,255)
             t=glow_text(name,mode_font,col,(255,180,0) if i==mode_select else (0,120,200))
             pos=((800-t.get_width())//2,y)
             if i==mode_select:
-                draw_selection_bar(t, pos, 300, 28)
+                draw_selection_bar(t, pos, 320, 30)
             screen.blit(t,pos)
-        g=guide_font.render("A/D・W/S or ARROWS / MOUSE: SELECT   J / ENTER / CLICK: OK   RIGHT-CLICK: TITLE",True,(180,240,255))
+        g=guide_font.render("A/D・W/S or ARROWS / MOUSE: SELECT   J / ENTER / CLICK: OK   RIGHT-CLICK: TITLE",True,(205,248,255))
         if online_status:
             st=move_small_font.render(online_status,True,(255,220,120))
             blit_centered_fit(st,364)
         blit_centered_fit(g,388)
         g2=move_small_font.render("AI戦・オンラインP1: ASDW＋JKL＋UIO＋SPACE　2P VSだけ P1: FGH＋RTY / P2: JKLI＋;: ]＋OP@",True,(255,240,190))
         blit_centered_fit(g2,414)
-        pygame.display.flip()
+        present_frame()
         return
     if select_step==3:
         prev_index = (stage_select - 1) % len(stages)
@@ -2825,29 +3416,29 @@ def draw_select():
         pygame.draw.rect(screen,(255,220,0),(200,95,400,225),4)
         stage_text=stage_font.render("<  " + stages[stage_select][1] + "  >",True,(255,255,255))
         screen.blit(stage_text,((800-stage_text.get_width())//2,322))
-        count_text=guide_font.render(str(stage_select + 1) + " / " + str(len(stages)),True,(180,240,255))
+        count_text=guide_font.render(str(stage_select + 1) + " / " + str(len(stages)),True,(205,248,255))
         screen.blit(count_text,((800-count_text.get_width())//2,384))
-        g=guide_font.render(("ONLINE: P1がステージ選択中… Esc: 切断" if online_player == 2 else "ONLINE STAGE:  A/D / SIDE CLICK / WHEEL: SELECT   L / MIDDLE-CLICK: RANDOM   J / ENTER / CENTER CLICK: FIGHT!   Esc: 切断") if online else "STAGE:  A/D or LEFT/RIGHT / SIDE CLICK / WHEEL: SELECT   L / MIDDLE-CLICK: RANDOM   J / ENTER / CENTER CLICK: FIGHT!   K / RIGHT-CLICK: BACK" if not two_player else "STAGE:  A/D・J/L / SIDE CLICK / WHEEL: SELECT   H/] / MIDDLE-CLICK: RANDOM   F/; / CENTER CLICK: FIGHT!   G/: / RIGHT-CLICK: BACK",True,(180,240,255))
+        g=guide_font.render(("ONLINE: P1がステージ選択中… Esc: 切断" if online_player == 2 else "ONLINE STAGE:  A/D / SIDE CLICK / WHEEL: SELECT   L / MIDDLE-CLICK: RANDOM   J / ENTER / CENTER CLICK: FIGHT!   Esc: 切断") if online else "STAGE:  A/D or LEFT/RIGHT / SIDE CLICK / WHEEL: SELECT   L / MIDDLE-CLICK: RANDOM   J / ENTER / CENTER CLICK: FIGHT!   K / RIGHT-CLICK: BACK" if not two_player else "STAGE:  A/D・J/L / SIDE CLICK / WHEEL: SELECT   H/] / MIDDLE-CLICK: RANDOM   F/; / CENTER CLICK: FIGHT!   G/: / RIGHT-CLICK: BACK",True,(205,248,255))
         blit_centered_fit(g,414)
-        pygame.display.flip()
+        present_frame()
         return
     for i,char in enumerate(characters):
-        x=35+i*105
+        x=35+i*92
         base = get_2p_image(char,"idle") if i==enemy_select else sprites[char]["idle"]
-        img=pygame.transform.smoothscale(base,(96,84))
+        img=pygame.transform.smoothscale(base,(88,77))
         if i==enemy_select:
             img=pygame.transform.flip(img,True,False)
         screen.blit(img,(x,150))
         name=glow_text(char_names[char],char_name_font,(255,255,255))
-        if name.get_width() > 104:  # GAKInoShankh など長い名前は枠幅に収める
-            name = pygame.transform.smoothscale(name, (104, max(1, int(name.get_height() * 104 / name.get_width()))))
-        screen.blit(name,(x+48-name.get_width()//2,240))
+        if name.get_width() > 90:  # GAKInoShankh など長い名前は枠幅に収める
+            name = pygame.transform.smoothscale(name, (90, max(1, int(name.get_height() * 90 / name.get_width()))))
+        screen.blit(name,(x+44-name.get_width()//2,240))
         if i==player_select:
-            pygame.draw.rect(screen,(255,220,0),(x-4,146,104,92),4)
-            t=small_font.render("P1",True,(255,220,0)); screen.blit(t,(x+48-t.get_width()//2,120))
+            pygame.draw.rect(screen,(255,220,0),(x-2,146,92,92),4)
+            t=small_font.render("P1",True,(255,220,0)); screen.blit(t,(x+44-t.get_width()//2,120))
         if i==enemy_select:
-            pygame.draw.rect(screen,(255,60,60),(x-4,146,104,92),3)
-            t=small_font.render("P2",True,(255,60,60)); screen.blit(t,(x+48-t.get_width()//2,268))
+            pygame.draw.rect(screen,(255,60,60),(x-2,146,92,92),3)
+            t=small_font.render("P2",True,(255,60,60)); screen.blit(t,(x+44-t.get_width()//2,268))
     stage_text=stage_font.render("ステージ: " + stages[stage_select][1],True,(255,255,255))
     screen.blit(stage_text,((800-stage_text.get_width())//2,300))
     if select_step==1 and online:
@@ -2858,7 +3449,7 @@ def draw_select():
         guide="P2:  J / L / MOUSE: SELECT   ; / CLICK: OK   : / RIGHT-CLICK: BACK   ] / MIDDLE-CLICK: RANDOM   Tab: MOVE LIST"
     else:
         guide="P2(CPU):  A/D or LEFT/RIGHT / MOUSE: SELECT   J / ENTER / CLICK: OK   K / RIGHT-CLICK: BACK   L / MIDDLE-CLICK: RANDOM   H: MOVE LIST"
-    g=guide_font.render(guide,True,(180,240,255))
+    g=guide_font.render(guide,True,(205,248,255))
     blit_centered_fit(g,365)
     if online and select_step == 1:
         _msg = ("決定済み！相手を待っています…" if online_local_confirmed and not online_remote_confirmed else
@@ -2866,7 +3457,7 @@ def draw_select():
         if _msg:
             _t = small_font.render(_msg, True, (255, 220, 120))
             screen.blit(_t, ((800 - _t.get_width()) // 2, 392))
-    pygame.display.flip()
+    present_frame()
 
 # --- マウス操作（メニュー選択用） ---
 # ホバーで選択を合わせ、左クリックで決定・右クリックで戻る・ホイールで切り替え。
@@ -2875,13 +3466,13 @@ def draw_select():
 def _mouse_post_key(key, unicode=""):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=unicode, mod=0))
 def _mouse_mode_rect(i):
-    return pygame.Rect(240, 68 + i * 29, 320, 29)
+    return pygame.Rect(240, 66 + i * 31, 320, 31)
 def _mouse_pause_rect(i):
-    return pygame.Rect(230, 130 + i * 44, 340, 44)
+    return pygame.Rect(210, 102 + i * 42, 380, 42)
 def _mouse_char_rect(i):
-    return pygame.Rect(31 + i * 105, 116, 104, 172)
+    return pygame.Rect(33 + i * 92, 116, 92, 172)
 def _mouse_tab_rect(i):
-    return pygame.Rect(24 + i * 108, 46, 104, 40)
+    return pygame.Rect(20 + i * 94, 46, 92, 40)
 def _mouse_confirm():
     # 現在の画面の「決定」キーを送る
     if online:
@@ -3107,23 +3698,31 @@ while running:
                     p2_symbol_held.discard(_sym)
         # 日本語キーボードでも ; : ] @ ¥ / を同じキーとして扱う
         event_key = P2_SYMBOL_TO_KEY.get(_sym, event.key) if event.type in (pygame.KEYDOWN, pygame.KEYUP) else None
+        if event.type == pygame.VIDEORESIZE and not fullscreen:
+            # ウィンドウをドラッグで小さく/大きくしても、論理画面はそのまま拡大縮小表示
+            window_size = (max(320, event.w), max(180, event.h))
+            window = pygame.display.set_mode(window_size, pygame.RESIZABLE)
+        if event.type == pygame.KEYDOWN and event_key == pygame.K_F3:
+            show_hitboxes = not show_hitboxes
+            continue
         if event.type == pygame.KEYDOWN and match_end_input_locked():
             continue
         if event.type == pygame.KEYDOWN and event_key == pygame.K_F11:
-            # F11でフルスクリーン切り替え（800x450を画面いっぱいに拡大）
+            # F11でフルスクリーン切り替え（縦横比を保って画面いっぱいに拡大）
             fullscreen = not fullscreen
             try:
-                screen = pygame.display.set_mode((800, 450), pygame.FULLSCREEN | pygame.SCALED) if fullscreen else pygame.display.set_mode((800, 450))
+                if fullscreen:
+                    window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+                else:
+                    window = pygame.display.set_mode(window_size, pygame.RESIZABLE)
             except pygame.error:
-                try:
-                    pygame.display.toggle_fullscreen()
-                except pygame.error:
-                    fullscreen = False
+                fullscreen = False
+                window = pygame.display.set_mode(window_size, pygame.RESIZABLE)
             continue
         if event.type == pygame.MOUSEMOTION:
-            handle_mouse_motion(event.pos)
+            handle_mouse_motion(to_logical_pos(event.pos))
         elif event.type == pygame.MOUSEBUTTONDOWN:
-            handle_mouse_click(event.pos, event.button)
+            handle_mouse_click(to_logical_pos(event.pos), event.button)
         elif event.type == getattr(pygame, "MOUSEWHEEL", -1):
             handle_mouse_wheel(event.y)
         if online_setup_mode and event.type == pygame.TEXTINPUT:
@@ -3317,8 +3916,10 @@ while running:
                     move_list_return = "pause"
                     move_list_select = characters.index(player_char)
                 elif pause_select == 2:
-                    go_main_menu(0)
+                    show_hitboxes = not show_hitboxes
                 elif pause_select == 3:
+                    go_main_menu(0)
+                elif pause_select == 4:
                     go_main_menu(1)
                 else:
                     paused = False
@@ -3443,6 +4044,13 @@ while running:
         combo_count = 0
         combo_damage = 0
         combo_timer = 0
+        combo_active = False
+        p2_combo_count = 0
+        p2_combo_damage = 0
+        p2_combo_timer = 0
+        p2_combo_active = False
+        clear_combo_route(p1_route); clear_combo_route(p2_route)
+        p1_buffered_kind = ""; p1_buffer_timer = 0; p2_buffered_kind = ""; p2_buffer_timer = 0
         damage_popups = []
         cutin_timer = 0; cutin_owner = ""; super_timer = 0; enemy_super_timer = 0
         curry_rain = []; enemy_curry_rain = []; enemy_flag_timer = 0
@@ -3453,12 +4061,17 @@ while running:
         clear_kmr_state()
         clear_yaju_state()
         clear_gaki_state()
+        clear_katsuragi_state()
         player_hp = player_max_hp()
         enemy_hp = enemy_max_hp()
         print("練習場 ON" if training else "練習場 OFF")
     prev_f2 = keys[pygame.K_F2]
     prev_enemy_hp = enemy_hp
     prev_player_hp = player_hp
+    _frame_start_player_stun = player_stun
+    _frame_start_enemy_stun = enemy_stun
+    _frame_start_player_hit_heavy = player_hit_heavy
+    _frame_start_enemy_hit_heavy = enemy_hit_heavy
     # GAKI捌き: フレーム番号と、攻撃開始検出用の前フレーム状態
     gaki_frame = gaki_frame + 1
     gaki_snapshot = {
@@ -3518,7 +4131,9 @@ while running:
     if enemy_yaju_ice_tea_timer > 0 and cutin_timer == 0:
         enemy_yaju_ice_tea_timer = enemy_yaju_ice_tea_timer - 1
     komai_busy = (komai_charge_frames > 0 or komai_charge_release_timer > 0 or komai_cola_timer > 0
-                  or komai_tackle_timer > 0 or komai_breathless_timer > 0 or komai_fire_timer > 0)
+                  or komai_tackle_timer > 0 or komai_breathless_timer > 0 or komai_fire_timer > 0
+                  or katsuragi_super_state != "" or katsuragi_mikiri_timer > 0
+                  or katsuragi_plant_timer > 0)  # 葛城の見切り/素手/超必殺中も動けない
     gt_busy = (gt_drill_timer > 0 or gt_drum_timer > 0 or gt_dropkick_timer > 0)
     kmr_busy = (kmr_lightning_timer > 14 or kmr_barrage_timer > 0)
     guarding = keys[pygame.K_s] and on_ground and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and attack_timer == 0 and mur_grab_state == "" and not komai_busy and not gt_busy and not kmr_busy
@@ -3535,10 +4150,50 @@ while running:
         player_stun = player_stun -1
     if enemy_down_timer > 0:
         enemy_down_timer = enemy_down_timer - 1
+        if enemy_down_timer == 0 and not game_over and not training:
+            enemy_invuln_timer = max(enemy_invuln_timer, WAKEUP_INVULN_FRAMES)
+            enemy_wakeup_invuln = True
     if player_down_timer > 0:
         player_down_timer = player_down_timer - 1
+        if player_down_timer == 0 and not game_over and not training:
+            player_invuln_timer = max(player_invuln_timer, WAKEUP_INVULN_FRAMES)
+            player_wakeup_invuln = True
+    if player_invuln_timer > 0:
+        player_invuln_timer = player_invuln_timer - 1
+        if player_invuln_timer == 0:
+            player_wakeup_invuln = False
+    if enemy_invuln_timer > 0:
+        enemy_invuln_timer = enemy_invuln_timer - 1
+        if enemy_invuln_timer == 0:
+            enemy_wakeup_invuln = False
     if attack_timer > 0 and cutin_timer == 0:
         attack_timer = attack_timer - 1
+    # SF風コンボ受付タイマー（ヒットストップ/カットイン中は止まる）
+    if cutin_timer == 0:
+        for _route in (p1_route, p2_route):
+            if _route["window"] > 0:
+                _route["window"] = _route["window"] - 1
+                if _route["window"] == 0 and _route["cancel_window"] == 0:
+                    _route["history"] = []
+            if _route["cancel_window"] > 0:
+                _route["cancel_window"] = _route["cancel_window"] - 1
+            if _route["flash"] > 0:
+                _route["flash"] = _route["flash"] - 1
+        if p1_buffer_timer > 0:
+            p1_buffer_timer = p1_buffer_timer - 1
+            if p1_buffer_timer == 0:
+                p1_buffered_kind = ""
+        if p2_buffer_timer > 0:
+            p2_buffer_timer = p2_buffer_timer - 1
+            if p2_buffer_timer == 0:
+                p2_buffered_kind = ""
+        # 必殺技でキャンセルした瞬間を検出（通常技の硬直中に必殺技が始まった）
+        if (p1_route["cancel_window"] > 0 and attack_timer > 0
+                and player_attack_kind not in ATTACKS and player_attack_kind):
+            consume_combo_cancel(p1_route)
+        if (two_player and p2_route["cancel_window"] > 0 and p2_attack_timer > 0
+                and p2_attack_kind not in ATTACKS and p2_attack_kind):
+            consume_combo_cancel(p2_route)
     if curry_pose_timer > 0 and cutin_timer == 0:
         curry_pose_timer = curry_pose_timer - 1
     if enemy_curry_pose_timer > 0 and cutin_timer == 0:
@@ -3615,6 +4270,7 @@ while running:
         player_attack_kind = ""
         attack_timer = 0
         p2_attack_timer = 0; p2_attack_kind = ""; p2_pending_kind = ""; p2_pending_timer = 0
+        p2_punch_pressed = False; p2_kick_pressed = False
         p2_jump_used = False; p2_curry_cooldown = 0; p2_super_buffer = 0
         enemy_parry_timer = 0; enemy_parry_cooldown = 0
         enemy_gaki_threat_button = ""; enemy_gaki_threat_damage = 0; enemy_gaki_threat_attempted = False
@@ -3632,7 +4288,13 @@ while running:
         clear_kmr_state()
         clear_yaju_round_state()
         clear_gaki_round_state()
+        clear_katsuragi_state()
         player_down_timer = 0; enemy_down_timer = 0; player_stun = 0; enemy_stun = 0
+        player_invuln_timer = 0; enemy_invuln_timer = 0; player_wakeup_invuln = False; enemy_wakeup_invuln = False
+        combo_count = 0; combo_damage = 0; combo_timer = 0; combo_active = False
+        p2_combo_count = 0; p2_combo_damage = 0; p2_combo_timer = 0; p2_combo_active = False
+        clear_combo_route(p1_route); clear_combo_route(p2_route)
+        p1_buffered_kind = ""; p1_buffer_timer = 0; p2_buffered_kind = ""; p2_buffer_timer = 0
         game_over = False
         frame_count = 0
         time_left = 99
@@ -3678,7 +4340,7 @@ while running:
     prev_a = keys[pygame.K_a]
     prev_d = keys[pygame.K_d]
     if dash_timer > 0 and intro_timer == 0 and cutin_timer == 0:
-        player_x = player_x + 12 * dash_direction
+        player_x = player_x + (13 if katsuragi_barehand else 12) * dash_direction
         dash_timer = dash_timer - 1
     if player_step_window > 0:
         player_step_window = player_step_window - 1
@@ -3687,9 +4349,9 @@ while running:
     vertical_dive = (not on_ground and keys[pygame.K_w] and keys[pygame.K_x]
                      and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0)
     if intro_timer == 0 and cutin_timer == 0 and keys[pygame.K_a] and player_stun == 0 and attack_timer == 0 and not crouching and not vertical_dive and not komai_busy and not gt_busy and not kmr_busy:
-        player_x = player_x - 5
+        player_x = player_x - (6 if katsuragi_barehand else 5)  # 葛城・素手は移動も速い
     if intro_timer == 0 and cutin_timer == 0 and keys[pygame.K_d] and player_stun == 0 and attack_timer == 0 and not crouching and not vertical_dive and not komai_busy and not gt_busy and not kmr_busy:
-        player_x = player_x + 5
+        player_x = player_x + (6 if katsuragi_barehand else 5)
     if vertical_dive:
         # 空中W+X: その場でまっすぐ急降下（横移動なし）
         velocity_y = max(velocity_y, 16)
@@ -3720,7 +4382,9 @@ while running:
         enemy_x = 750
     player_rect = pygame.Rect(player_x,player_y + (50 if crouching else 0),50,(30 if crouching else 80))
     enemy_komai_busy = (enemy_komai_charge_frames > 0 or enemy_komai_charge_release_timer > 0 or enemy_komai_cola_timer > 0
-                        or enemy_komai_tackle_timer > 0 or enemy_komai_breathless_timer > 0 or enemy_komai_counter_timer > 0 or enemy_komai_fire_timer > 0)
+                        or enemy_komai_tackle_timer > 0 or enemy_komai_breathless_timer > 0 or enemy_komai_counter_timer > 0 or enemy_komai_fire_timer > 0
+                        or enemy_katsuragi_super_state != "" or enemy_katsuragi_mikiri_timer > 0
+                        or enemy_katsuragi_plant_timer > 0)
     enemy_gt_busy = (enemy_gt_drill_timer > 0 or enemy_gt_drum_timer > 0 or enemy_gt_dropkick_timer > 0)
     enemy_kmr_busy = (enemy_kmr_lightning_timer > 14 or enemy_kmr_barrage_timer > 0)
     if p2_attack_timer > 0 and cutin_timer == 0:
@@ -3767,9 +4431,9 @@ while running:
                              and intro_timer == 0 and cutin_timer == 0 and not game_over and enemy_stun == 0)
         if _p2_can_move and not _p2_vertical_dive:
             if p2_left_held:
-                enemy_x = enemy_x - 5
+                enemy_x = enemy_x - (6 if enemy_katsuragi_barehand else 5)
             if p2_right_held:
-                enemy_x = enemy_x + 5
+                enemy_x = enemy_x + (6 if enemy_katsuragi_barehand else 5)
         if _p2_vertical_dive:
             enemy_velocity_y = max(enemy_velocity_y, 16)
             enemy_vx = 0
@@ -3791,11 +4455,11 @@ while running:
     if intro_timer == 0 and cutin_timer == 0 and enemy_flag_timer == 0 and enemy_super_timer <= 95 and mur_grab_state == "" and not enemy_komai_busy and not enemy_gt_busy and not enemy_kmr_busy and not training and not two_player and not game_over and enemy_stun == 0 and not enemy_crouching:
         if enemy_retreat_timer > 0:
             enemy_retreat_timer = enemy_retreat_timer - 1
-            enemy_x = enemy_x + params[difficulty]["speed"] * facing
+            enemy_x = enemy_x + (params[difficulty]["speed"] + (1 if enemy_katsuragi_barehand else 0)) * facing
         elif enemy_x > player_x + 60:
-            enemy_x = enemy_x - params[difficulty]["speed"]
+            enemy_x = enemy_x - params[difficulty]["speed"] - (1 if enemy_katsuragi_barehand else 0)
         elif enemy_x<player_x - 60:
-            enemy_x = enemy_x + params[difficulty]["speed"]
+            enemy_x = enemy_x + params[difficulty]["speed"] + (1 if enemy_katsuragi_barehand else 0)
     enemy_rect = pygame.Rect(enemy_x,enemy_y + (50 if enemy_crouching else 0),50,(30 if enemy_crouching else 80))
     if enemy_dive_active and not enemy_on_ground and not (two_player and p2_jump_held and p2_crouch_held):
         enemy_vx = 7 * enemy_dive_direction
@@ -3913,6 +4577,13 @@ while running:
                     gaki_super_timer = 170
                     gaki_super_owner = "player"
                     gaki_rockets = []; gaki_bullets = []
+                elif player_char == "katana":
+                    # 動くと当たらないだろ！？ SPACE長押しでチャージ、離すと壁までダッシュ
+                    katsuragi_super_state = "charge"
+                    katsuragi_super_charge = 0
+                    katsuragi_super_dir = facing
+                    skill_text = "SPACE長押しでチャージ、離すとダッシュ！"
+                    skill_text_timer = 70
                 elif player_char == "beige_coat":
                     # 影分身: 3回分の攻撃を無効化して煙と共に別の場所から湧く
                     gt_clone_charges = 3
@@ -3987,6 +4658,12 @@ while running:
                     gaki_super_timer = 170
                     gaki_super_owner = "enemy"
                     gaki_rockets = []; gaki_bullets = []
+                elif enemy_char == "katana":
+                    enemy_katsuragi_super_state = "charge"
+                    enemy_katsuragi_super_charge = 0
+                    enemy_katsuragi_super_dir = -facing
+                    skill_text = "P2 Enter長押しでチャージ、離すとダッシュ！" if two_player else "P2 チャージ中…"
+                    skill_text_timer = 70
                 elif enemy_char == "beige_coat":
                     enemy_gt_clone_charges = 3
                     enemy_gt_clone_pose_timer = 40
@@ -4006,7 +4683,10 @@ while running:
     # U/I/O（2P VS P1はR/T/Y）は発動ごとにゲージ消費。ゲージ不足では出ない（トレーニングは消費なし）
     # Lカレーバースト（2P VS P1はH）は全キャラ共通技なので消費なし。SPACEはゲージMAXで全消費
     is_shankh = (player_char == "blue_glasses")
-    can_skill = is_shankh and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and attack_timer == 0 and on_ground and not crouching
+    # 必殺キャンセル受付中は通常技の硬直中でも必殺技・超必殺を出せる
+    p1_cancel_ready = (p1_route["cancel_window"] > 0 and attack_timer > 0
+                       and player_attack_kind in ATTACKS)
+    can_skill = is_shankh and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching
     if shankh_parry_timer > 0:
         shankh_parry_timer = shankh_parry_timer - 1
     if parry_cooldown > 0:
@@ -4151,7 +4831,8 @@ while running:
                   "black_jacket": {"M": KOMAI_FIRE_COST, "SPACE": 100},
                   "beige_coat": {"U": GT_DRILL_COST, "O": GT_DROPKICK_COST},
                   "long_coat": {"U": KMR_LIGHTNING_COST, "SPACE": KMR_SUPER_MIN_GAUGE},
-                  "blue_suit": {"U": 100, "I": 100}}
+                  "blue_suit": {"U": 100, "I": 100},
+                  "katana": {"U": KATSURAGI_MIKIRI_COST, "I": KATSURAGI_BAREHAND_COST, "SPACE": 100}}
         _is_attack = False
         if _btn in ("J", "K"):
             _is_attack = attack_timer == 0
@@ -4161,7 +4842,8 @@ while running:
         elif _btn in _costs.get(player_char, {}):
             _is_attack = (attack_timer == 0 and on_ground and not crouching
                           and super_gauge >= _costs[player_char][_btn]
-                          and not (player_char == "blue_suit" and yaju_beast))
+                          and not (player_char == "blue_suit" and yaju_beast)
+                          and not (player_char == "katana" and katsuragi_barehand))
         if _is_attack and two_player:
             enemy_gaki_threat_button = _btn
             enemy_gaki_threat_deadline = gaki_frame + GAKI_MIRROR_WINDOW
@@ -4179,7 +4861,7 @@ while running:
                 enemy_mirror_cooldown = 45
                 gaki_register_success("enemy")
     is_mur = (player_char == "white_tshirt")
-    can_mur = is_mur and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and attack_timer == 0 and on_ground and not crouching and mur_grab_state == ""
+    can_mur = is_mur and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching and mur_grab_state == ""
     if mur_grab_cooldown > 0:
         mur_grab_cooldown = mur_grab_cooldown - 1
     if enemy_mur_grab_cooldown > 0:
@@ -4236,7 +4918,7 @@ while running:
     # 一撃は重い(1.6倍)が発生・硬直が遅い。疲労MAXで息切れスタン3秒。飛び道具なし
     is_komai = (player_char == "black_jacket")
     can_komai = (is_komai and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0
-                 and attack_timer == 0 and on_ground and not crouching and mur_grab_state == ""
+                 and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching and mur_grab_state == ""
                  and komai_breathless_timer == 0 and komai_tackle_timer == 0 and komai_cola_timer == 0 and komai_fire_timer == 0)
     if komai_counter_cooldown > 0:
         komai_counter_cooldown = komai_counter_cooldown - 1
@@ -4325,18 +5007,29 @@ while running:
     if is_komai and intro_timer == 0 and cutin_timer == 0 and not game_over and mur_grab_state == "":
         if (p1_projectile_held and komai_charge_release_timer == 0 and komai_breathless_timer == 0
                 and komai_tackle_timer == 0 and komai_cola_timer == 0 and player_stun == 0
-                and on_ground and not crouching and not guarding
-                and (attack_timer == 0 or komai_charge_frames > 0)):
+                and player_sleep_timer == 0
+                and on_ground and not keys[pygame.K_x] and not keys[pygame.K_s]
+                and (attack_timer == 0 or komai_charge_frames > 0 or p1_cancel_ready)):
+            if p1_cancel_ready and komai_charge_frames == 0:
+                consume_combo_cancel(p1_route)
             komai_charge_frames = min(KOMAI_CHARGE_MAX, komai_charge_frames + 1)
             attack_timer = max(attack_timer, 2)
             player_attack_total = max(player_attack_total, 2)
             player_attack_kind = "komai_charge"
-            if komai_charge_frames >= KOMAI_CHARGE_MAX:
-                keys_l_released = True
-            else:
-                keys_l_released = False
+            keys_l_released = komai_charge_frames >= KOMAI_CHARGE_MAX
         else:
-            keys_l_released = not p1_projectile_held
+            # 飛び道具キー修正: スタン/睡眠/しゃがみ/ガード/空中など動けない状態で
+            # キーを離してもチャージアタックは出ない。溜めた分も消える（溜め置き防止）。
+            # KOMAIに飛び道具はなく、このキーはチャージ専用。
+            _komai_can_release = (player_stun == 0 and player_sleep_timer == 0 and on_ground
+                                  and not keys[pygame.K_x] and not keys[pygame.K_s]
+                                  and komai_breathless_timer == 0 and komai_tackle_timer == 0
+                                  and komai_cola_timer == 0
+                                  and (attack_timer == 0 or player_attack_kind == "komai_charge"))
+            keys_l_released = not p1_projectile_held and _komai_can_release
+            if komai_charge_frames > 0 and not _komai_can_release:
+                komai_charge_frames = 0
+                print("KOMAIチャージ消滅（動けない状態のため）")
         if komai_charge_frames > 0 and keys_l_released:
             # 放つ: チャージ量で威力アップ、スーパーアーマー付きガード貫通
             komai_charge_damage = int(round(18 + komai_charge_frames * 0.45))
@@ -4350,6 +5043,9 @@ while running:
             skill_text = "チャージアタック！"
             skill_text_timer = 45
             print("KOMAIチャージアタック！ 威力", komai_charge_damage)
+    if is_komai and komai_charge_frames > 0 and (mur_grab_state != "" or game_over):
+        komai_charge_frames = 0
+        print("KOMAIチャージ消滅（つかみ/試合終了）")
     if komai_charge_release_timer > 0 and cutin_timer == 0:
         komai_charge_release_timer = komai_charge_release_timer - 1
         player_x = max(0, min(750, player_x + 3 * facing))  # 踏み込み
@@ -4680,6 +5376,11 @@ while running:
             skill_text = "P2 チャージ中…"
             skill_text_timer = 40
     # 敵KOMAIのチャージ進行（被弾で中断するのは後処理）
+    if (enemy_char == "black_jacket" and enemy_komai_charge_frames > 0 and not two_player
+            and (enemy_stun > 0 or enemy_sleep_timer > 0 or mur_grab_state != "" or game_over)):
+        # スタン/睡眠/つかみ中はチャージが進まず、溜めた分も消える（アーマー付与中は怯まないので続く）
+        enemy_komai_charge_frames = 0
+        print("P2 KOMAIチャージ消滅（動けない状態のため）")
     if enemy_char == "black_jacket" and enemy_komai_charge_frames > 0 and cutin_timer == 0 and not game_over and not two_player:
         enemy_komai_charge_frames = enemy_komai_charge_frames + 1
         if enemy_komai_charge_frames >= enemy_komai_charge_target:
@@ -4701,7 +5402,7 @@ while running:
     # 攻撃速度が糞速い代わり全技で相手が怯まない。GT自身は被弾で怯む。HP205と少なめ
     is_gt = (player_char == "beige_coat")
     can_gt = (is_gt and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0
-              and attack_timer == 0 and on_ground and not crouching and mur_grab_state == "" and not gt_busy and not kmr_busy)
+              and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching and mur_grab_state == "" and not gt_busy and not kmr_busy)
     if can_gt and not guarding:
         if pygame.K_u in pressed_mash and (training or super_gauge >= GT_DRILL_COST):
             if not training:
@@ -4957,7 +5658,7 @@ while running:
     # 攻撃力高め（1.35倍）・発生は普通・HP280。必殺は稲妻と超必殺だけ
     is_kmr = (player_char == "long_coat")
     can_kmr = (is_kmr and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0
-               and attack_timer == 0 and on_ground and not crouching and mur_grab_state == "" and not kmr_busy)
+               and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching and mur_grab_state == "" and not kmr_busy)
     # 超必殺のSPACE入力はバッファに溜める。攻撃の硬直中・空中・稲妻中などに押しても
     # 入力が捨てられず、動けるようになった瞬間に発動する（24フレーム有効）
     if is_kmr and pygame.K_SPACE in pressed_mash and intro_timer == 0 and cutin_timer == 0 and not game_over:
@@ -4966,7 +5667,7 @@ while running:
         kmr_super_buffer = kmr_super_buffer - 1
     # 超必殺はしゃがみ中・ガード中からでも出せる（通常必殺のU/Iは今まで通り）
     can_kmr_super = (is_kmr and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0
-                     and attack_timer == 0 and on_ground and mur_grab_state == "" and not kmr_busy)
+                     and (attack_timer == 0 or p1_cancel_ready) and on_ground and mur_grab_state == "" and not kmr_busy)
     if can_kmr and not guarding:
         if pygame.K_u in pressed_mash and (training or super_gauge >= KMR_LIGHTNING_COST):
             if not training:
@@ -5168,7 +5869,7 @@ while running:
     # 基本スペックはShankhと同じ（HP240・通常技・Lカレーバースト）。通常必殺はない
     is_yaju = (player_char == "blue_suit")
     can_yaju = (is_yaju and intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0
-                and attack_timer == 0 and on_ground and not crouching and mur_grab_state == "")
+                and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching and mur_grab_state == "")
     if can_yaju and not guarding and (super_gauge >= 100 or training):
         if pygame.K_u in pressed_mash and not yaju_beast:
             super_gauge = 0
@@ -5222,6 +5923,309 @@ while running:
             skill_text = ""
             skill_text_timer = 0
             print("P2超必殺", "ビースト！" if yaju_choice == "beast" else "アイスティー！")
+    # --- 葛城固有スキル (論理キー U:見切り1/5 I:素手1/3 SPACE:超必殺チャージダッシュ) ---
+    # 刀モード: 斬撃の射程が長く、立ちガードで飛び道具を跳ね返す。Lは斬撃波。
+    # 素手モード: 刀を地面に突き刺す。攻撃・移動が速い代わり射程が短く、跳ね返し/斬撃波/超必殺は不可。
+    # 刀の近くでもう一度Iを押すと無料で拾える。
+    is_katana = (player_char == "katana")
+    can_katana = (is_katana and intro_timer == 0 and cutin_timer == 0 and not game_over
+                  and player_stun == 0 and player_sleep_timer == 0
+                  and (attack_timer == 0 or p1_cancel_ready) and on_ground and not crouching
+                  and mur_grab_state == "" and katsuragi_super_state == ""
+                  and katsuragi_mikiri_timer == 0 and katsuragi_plant_timer == 0)
+    if can_katana and not guarding:
+        if pygame.K_u in pressed_mash and (training or super_gauge >= KATSURAGI_MIKIRI_COST):
+            if not training:
+                super_gauge = super_gauge - KATSURAGI_MIKIRI_COST
+            katsuragi_mikiri_timer = KATSURAGI_MIKIRI_WINDOW
+            attack_timer = 22; player_attack_total = 22; player_attack_kind = "katsuragi_mikiri"
+            skill_text = "見切り構え！"; skill_text_timer = 40
+            print("葛城 見切り構え！")
+        elif pygame.K_i in pressed_mash:
+            if katsuragi_barehand:
+                if katsuragi_sword_x is not None and abs(player_x + 25 - katsuragi_sword_x) <= KATSURAGI_PICKUP_RANGE:
+                    katsuragi_plant_timer = 24; katsuragi_plant_pending = "pickup"
+                    attack_timer = 24; player_attack_total = 24; player_attack_kind = "katsuragi_pickup"
+                    skill_text = "刀を拾う！"; skill_text_timer = 45
+                    print("葛城 刀を拾う！")
+                else:
+                    skill_text = "刀が遠い…刀の近くで" + ("T" if two_player else "I") + "を押して拾う"
+                    skill_text_timer = 55
+            elif training or super_gauge >= KATSURAGI_BAREHAND_COST:
+                if not training:
+                    super_gauge = super_gauge - KATSURAGI_BAREHAND_COST
+                katsuragi_plant_timer = 26; katsuragi_plant_pending = "plant"
+                attack_timer = 26; player_attack_total = 26; player_attack_kind = "katsuragi_plant"
+                skill_text = "素手！ 刀を突き刺した"; skill_text_timer = 55
+                print("葛城 素手！ 刀を突き刺した")
+        elif pygame.K_SPACE in pressed_mash and (super_gauge >= 100 or training):
+            if katsuragi_barehand:
+                skill_text = "素手中は超必殺が出せない（刀を拾って）"; skill_text_timer = 55
+            else:
+                super_gauge = 0
+                cutin_timer = CUTIN_FRAMES; cutin_owner = "player"
+                attack_timer = 55; player_attack_total = 55; player_attack_kind = "katsuragi_super"
+                skill_text = ""; skill_text_timer = 0
+                print("超必殺 動くと当たらないだろ！？（SPACE長押しでチャージ）")
+    frame_player_mikiri = is_katana and katsuragi_mikiri_timer > 0
+    frame_enemy_mikiri = enemy_char == "katana" and enemy_katsuragi_mikiri_timer > 0
+    # 刀を刺す/拾うモーション完了でモードが切り替わる（被弾・睡眠・つかみで中断）
+    if katsuragi_plant_timer > 0 and cutin_timer == 0:
+        if player_stun > 0 or player_sleep_timer > 0 or mur_grab_state != "" or game_over:
+            katsuragi_plant_timer = 0; katsuragi_plant_pending = ""
+            print("葛城 刀の刺し/拾い中断！")
+        else:
+            katsuragi_plant_timer = katsuragi_plant_timer - 1
+            if katsuragi_plant_timer == 0:
+                if katsuragi_plant_pending == "plant":
+                    katsuragi_barehand = True
+                    katsuragi_sword_x = max(25, min(775, player_x + 25 + facing * 30))
+                    print("葛城 素手モード（速いが射程が短い）刀の位置:", katsuragi_sword_x)
+                elif katsuragi_plant_pending == "pickup":
+                    katsuragi_barehand = False; katsuragi_sword_x = None
+                    print("葛城 刀モードに戻った")
+                katsuragi_plant_pending = ""
+    if enemy_katsuragi_plant_timer > 0 and cutin_timer == 0:
+        if enemy_stun > 0 or enemy_sleep_timer > 0 or mur_grab_state != "" or game_over:
+            enemy_katsuragi_plant_timer = 0; enemy_katsuragi_plant_pending = ""
+            print("P2葛城 刀の刺し/拾い中断！")
+        else:
+            enemy_katsuragi_plant_timer = enemy_katsuragi_plant_timer - 1
+            if enemy_katsuragi_plant_timer == 0:
+                if enemy_katsuragi_plant_pending == "plant":
+                    enemy_katsuragi_barehand = True
+                    enemy_katsuragi_sword_x = max(25, min(775, enemy_x + 25 - facing * 30))
+                    print("P2葛城 素手モード 刀の位置:", enemy_katsuragi_sword_x)
+                elif enemy_katsuragi_plant_pending == "pickup":
+                    enemy_katsuragi_barehand = False; enemy_katsuragi_sword_x = None
+                    print("P2葛城 刀モードに戻った")
+                enemy_katsuragi_plant_pending = ""
+    # 見切り: 構え中に相手が攻撃モーション/飛び道具を出していたら見切って1秒スタン
+    # （実際に被弾したフレームは後処理でも無効化＋スタンする）
+    if katsuragi_mikiri_timer > 0 and cutin_timer == 0:
+        katsuragi_mikiri_timer = katsuragi_mikiri_timer - 1
+        _opp_attacking = (enemy_stun == 0 and enemy_sleep_timer == 0 and not game_over
+                          and abs(enemy_x - player_x) <= KATSURAGI_MIKIRI_RANGE and (
+                              (two_player and p2_attack_timer > 0 and p2_attack_kind in ATTACKS)
+                              or (not two_player and not training
+                                  and enemy_timer >= params[difficulty]["interval"] - 12
+                                  and enemy_attack_kind in ATTACKS)
+                              or enemy_flag_timer > 0 or enemy_mur_sword_thrust_timer > 0
+                              or enemy_gt_drill_timer > 0 or enemy_gt_dropkick_timer > 0
+                              or enemy_komai_charge_release_timer > 0 or enemy_komai_tackle_timer > 0
+                              or enemy_kmr_barrage_timer > 0
+                              or (enemy_curry_active and abs(enemy_curry_x - player_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE)
+                              or any(b[3] == 0 and abs(b[0] - player_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE - 10 for b in enemy_water_balls)))
+        if _opp_attacking:
+            katsuragi_mikiri_timer = 0
+            if enemy_curry_active and abs(enemy_curry_x - player_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE:
+                enemy_curry_active = False  # 飛び道具を斬り落とす
+            if enemy_char == "black_jacket" and enemy_komai_armor_timer > 0:
+                skill_text = "見切り！ しかしアーマーで怯まない"; skill_text_timer = 60
+                print("見切り成功！ しかしP2 KOMAIはアーマーで怯まない")
+            else:
+                enemy_stun = max(enemy_stun, KATSURAGI_MIKIRI_STUN)
+                enemy_vx = 0; enemy_dash_timer = 0; enemy_timer = 0
+                enemy_komai_charge_frames = 0
+                if two_player:
+                    p2_attack_timer = 0; p2_pending_kind = ""; p2_pending_timer = 0
+                hitstop = max(hitstop, 5); shake = max(shake, 5)
+                spawn_clash_effect(enemy_x + 25, enemy_y + 35)
+                skill_text = "見切り！ 相手が1秒スタン"; skill_text_timer = 65
+                print("見切り成功！ P2が1秒スタン")
+    if enemy_katsuragi_mikiri_timer > 0 and cutin_timer == 0:
+        enemy_katsuragi_mikiri_timer = enemy_katsuragi_mikiri_timer - 1
+        enemy_timer = 0
+        _opp_attacking = (player_stun == 0 and player_sleep_timer == 0 and not game_over
+                          and abs(enemy_x - player_x) <= KATSURAGI_MIKIRI_RANGE and (
+                              (attack_timer > 0 and player_attack_kind in ATTACKS)
+                              or flag_timer > 0 or mur_sword_thrust_timer > 0
+                              or gt_drill_timer > 0 or gt_dropkick_timer > 0
+                              or komai_charge_release_timer > 0 or komai_tackle_timer > 0
+                              or kmr_barrage_timer > 0
+                              or (curry_active and abs(curry_x - enemy_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE)
+                              or any(b[3] == 0 and abs(b[0] - enemy_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE - 10 for b in water_balls)))
+        if _opp_attacking:
+            enemy_katsuragi_mikiri_timer = 0
+            if curry_active and abs(curry_x - enemy_x) < KATSURAGI_MIKIRI_PROJECTILE_RANGE:
+                curry_active = False
+            if player_char == "black_jacket" and komai_armor_timer > 0:
+                skill_text = "P2見切り！ しかしアーマーで怯まない"; skill_text_timer = 60
+                print("P2見切り成功！ しかしKOMAIはアーマーで怯まない")
+            else:
+                player_stun = max(player_stun, KATSURAGI_MIKIRI_STUN)
+                player_vx = 0; dash_timer = 0
+                attack_timer = 0; komai_charge_frames = 0
+                hitstop = max(hitstop, 5); shake = max(shake, 5)
+                spawn_clash_effect(player_x + 25, player_y + 35)
+                skill_text = "P2見切り！ 1秒スタン"; skill_text_timer = 65
+                print("P2見切り成功！ P1が1秒スタン")
+    # 超必殺「動くと当たらないだろ！？」: SPACE長押しチャージ→離すと壁までダッシュ→
+    # 反対の壁から戻ってきて同じ方向へもう一度ダッシュ（往復で2回当たる。溜めるほど強い）
+    if katsuragi_super_state and cutin_timer == 0:
+        if game_over:
+            katsuragi_super_state = ""; katsuragi_super_charge = 0
+        else:
+            attack_timer = max(attack_timer, 3)
+            player_attack_total = max(player_attack_total, 3)
+            player_attack_kind = "katsuragi_super"
+            if katsuragi_super_state == "charge":
+                if player_sleep_timer > 0 or mur_grab_state != "":
+                    katsuragi_super_state = ""; katsuragi_super_charge = 0; attack_timer = 0
+                    skill_text = "超必殺中断！"; skill_text_timer = 50
+                    print("葛城 超必殺チャージ中断！")
+                else:
+                    katsuragi_super_charge = min(90, katsuragi_super_charge + 1)
+                    if (not keys[pygame.K_SPACE] and katsuragi_super_charge >= 18) or katsuragi_super_charge >= 90:
+                        katsuragi_super_state = "dash1"; katsuragi_super_hit_done = False
+                        skill_text = "動くと当たらないだろ！？"; skill_text_timer = 60
+                        print("葛城 超必殺ダッシュ！ チャージ", katsuragi_super_charge)
+            elif katsuragi_super_state in ("dash1", "dash2"):
+                player_y = 300; velocity_y = 0; on_ground = True; player_vx = 0
+                player_x = max(0, min(750, player_x + 23 * katsuragi_super_dir))
+                if not katsuragi_super_hit_done and abs(enemy_x - player_x) < 62 and enemy_y > 190:
+                    katsuragi_super_hit_done = True
+                    _armor = enemy_char == "black_jacket" and enemy_komai_armor_timer > 0
+                    enemy_guarded = (not _armor) and ((two_player and p2_guarding)
+                        or ((not training) and enemy_sleep_timer == 0
+                            and random.randint(1, 100) <= params[difficulty]["guard"]))
+                    _dmg = 3 if enemy_guarded else int(round(13 + katsuragi_super_charge * 0.14))
+                    enemy_hp = max(0, enemy_hp - _dmg)
+                    enemy_vx = (3 if enemy_guarded else 11) * katsuragi_super_dir
+                    enemy_stun = 0 if enemy_guarded or _armor else 30
+                    enemy_hit_heavy = not enemy_guarded
+                    if enemy_guarded:
+                        enemy_guard_timer = 14
+                    elif not _armor:
+                        enemy_velocity_y = -8; enemy_on_ground = False
+                    hitstop = max(hitstop, 6); shake = max(shake, 7)
+                    spawn_clash_effect(enemy_x + 25, enemy_y + 35)
+                    print("葛城 超必殺命中！", _dmg, "P2 HP:", enemy_hp)
+                    if enemy_hp <= 0:
+                        game_over = True
+                        print("K.O.!")
+                if (katsuragi_super_dir == 1 and player_x >= 750) or (katsuragi_super_dir == -1 and player_x <= 0):
+                    if katsuragi_super_state == "dash1":
+                        katsuragi_super_state = "wait"; katsuragi_super_timer = 14
+                        spawn_gt_smoke(player_x + 25, player_y + 35)
+                    else:
+                        katsuragi_super_state = ""; katsuragi_super_charge = 0
+                        attack_timer = 34; player_attack_total = 34
+                        print("葛城 超必殺終了")
+            elif katsuragi_super_state == "wait":
+                katsuragi_super_timer = katsuragi_super_timer - 1
+                if katsuragi_super_timer <= 0:
+                    player_x = 0 if katsuragi_super_dir == 1 else 750
+                    player_y = 300; velocity_y = 0; on_ground = True
+                    katsuragi_super_state = "dash2"; katsuragi_super_hit_done = False
+                    spawn_gt_smoke(player_x + 25, player_y + 35)
+                    skill_text = "反対の壁から戻ってきた！"; skill_text_timer = 50
+                    print("葛城 反対の壁から戻ってきた！")
+    if enemy_katsuragi_super_state and cutin_timer == 0:
+        if game_over:
+            enemy_katsuragi_super_state = ""; enemy_katsuragi_super_charge = 0
+        else:
+            enemy_timer = 0
+            if two_player:
+                p2_attack_timer = max(p2_attack_timer, 3)
+                p2_attack_total = max(p2_attack_total, 3)
+                p2_attack_kind = "katsuragi_super"; enemy_attack_kind = "katsuragi_super"
+            if enemy_katsuragi_super_state == "charge":
+                if enemy_sleep_timer > 0 or mur_grab_state != "":
+                    enemy_katsuragi_super_state = ""; enemy_katsuragi_super_charge = 0
+                    if two_player:
+                        p2_attack_timer = 0
+                    skill_text = "P2超必殺中断！"; skill_text_timer = 50
+                    print("P2葛城 超必殺チャージ中断！")
+                else:
+                    enemy_katsuragi_super_charge = min(90, enemy_katsuragi_super_charge + 1)
+                    _held = bool(keys[pygame.K_RETURN] or keys[pygame.K_KP_ENTER]) if two_player else enemy_katsuragi_super_charge < 55
+                    if (not _held and enemy_katsuragi_super_charge >= 18) or enemy_katsuragi_super_charge >= 90:
+                        enemy_katsuragi_super_state = "dash1"; enemy_katsuragi_super_hit_done = False
+                        skill_text = "P2 動くと当たらないだろ！？"; skill_text_timer = 60
+                        print("P2葛城 超必殺ダッシュ！ チャージ", enemy_katsuragi_super_charge)
+            elif enemy_katsuragi_super_state in ("dash1", "dash2"):
+                enemy_y = 300; enemy_velocity_y = 0; enemy_on_ground = True; enemy_vx = 0
+                enemy_x = max(0, min(750, enemy_x + 23 * enemy_katsuragi_super_dir))
+                if not enemy_katsuragi_super_hit_done and abs(player_x - enemy_x) < 62 and player_y > 190:
+                    enemy_katsuragi_super_hit_done = True
+                    _armor = player_char == "black_jacket" and komai_armor_timer > 0
+                    _parried = try_parry()
+                    _blocked = guarding and not _armor and not _parried
+                    _dmg = 0 if _parried or (just_guard and guarding) else (3 if _blocked else int(round(13 + enemy_katsuragi_super_charge * 0.14)))
+                    player_hp = max(0, player_hp - _dmg)
+                    player_vx = 0 if _parried else (3 if _blocked else 11) * enemy_katsuragi_super_dir
+                    player_stun = 0 if _parried or _blocked or _armor else 30
+                    player_hit_heavy = not _blocked and not _parried
+                    if _blocked:
+                        player_guard_hit_timer = 14
+                    elif not _parried and not _armor:
+                        velocity_y = -8; on_ground = False
+                    hitstop = max(hitstop, 6); shake = max(shake, 7)
+                    spawn_clash_effect(player_x + 25, player_y + 35)
+                    print("P2葛城 超必殺命中！", _dmg, "P1 HP:", player_hp)
+                    if player_hp <= 0:
+                        game_over = True
+                        print("P1 K.O.!")
+                if (enemy_katsuragi_super_dir == 1 and enemy_x >= 750) or (enemy_katsuragi_super_dir == -1 and enemy_x <= 0):
+                    if enemy_katsuragi_super_state == "dash1":
+                        enemy_katsuragi_super_state = "wait"; enemy_katsuragi_super_timer = 14
+                        spawn_gt_smoke(enemy_x + 25, enemy_y + 35)
+                    else:
+                        enemy_katsuragi_super_state = ""; enemy_katsuragi_super_charge = 0
+                        if two_player:
+                            p2_attack_timer = 34; p2_attack_total = 34
+                        enemy_skill_cooldown = max(enemy_skill_cooldown, 60)
+                        print("P2葛城 超必殺終了")
+            elif enemy_katsuragi_super_state == "wait":
+                enemy_katsuragi_super_timer = enemy_katsuragi_super_timer - 1
+                if enemy_katsuragi_super_timer <= 0:
+                    enemy_x = 0 if enemy_katsuragi_super_dir == 1 else 750
+                    enemy_y = 300; enemy_velocity_y = 0; enemy_on_ground = True
+                    enemy_katsuragi_super_state = "dash2"; enemy_katsuragi_super_hit_done = False
+                    spawn_gt_smoke(enemy_x + 25, enemy_y + 35)
+                    skill_text = "P2 反対の壁から戻ってきた！"; skill_text_timer = 50
+                    print("P2葛城 反対の壁から戻ってきた！")
+    # 敵葛城AI: ゲージMAXで超必殺 / 相手の攻撃に見切り / 遠距離で素手 / 弱ったら刀を拾いに行く
+    if (enemy_char == "katana" and intro_timer == 0 and cutin_timer == 0 and not training and not two_player
+            and not game_over and enemy_stun == 0 and enemy_sleep_timer == 0 and enemy_on_ground
+            and not enemy_crouching and mur_grab_state == "" and enemy_skill_cooldown == 0
+            and enemy_katsuragi_super_state == "" and enemy_katsuragi_mikiri_timer == 0
+            and enemy_katsuragi_plant_timer == 0):
+        skill_chance = {"EASY":0.35,"NORMAL":0.55,"HARD":0.8,"ONI":1.1,"INSANE":1.6,"BEAST":2.2}[difficulty]
+        dist = abs(enemy_x - player_x)
+        if enemy_super_gauge >= 100 and not enemy_katsuragi_barehand and dist > 140 and random.random() < 0.030 * skill_chance:
+            enemy_super_gauge = 0
+            cutin_timer = CUTIN_FRAMES; cutin_owner = "enemy"
+            enemy_skill_cooldown = 260
+            skill_text = ""; skill_text_timer = 0
+            print("P2超必殺 動くと当たらないだろ！？")
+        elif (KATSURAGI_MIKIRI_COST <= enemy_super_gauge < 100 and dist <= KATSURAGI_MIKIRI_RANGE
+                and (attack_timer > 0 or curry_active) and random.random() < 0.035 * skill_chance):
+            enemy_super_gauge = enemy_super_gauge - KATSURAGI_MIKIRI_COST
+            enemy_katsuragi_mikiri_timer = KATSURAGI_MIKIRI_WINDOW
+            enemy_skill_cooldown = 110
+            skill_text = "P2 見切り構え！"; skill_text_timer = 40
+            print("P2葛城 見切り構え！")
+        elif (enemy_katsuragi_barehand and enemy_katsuragi_sword_x is not None
+                and abs(enemy_x + 25 - enemy_katsuragi_sword_x) <= KATSURAGI_PICKUP_RANGE
+                and (enemy_hp < enemy_max_hp() * 0.45 or random.random() < 0.02 * skill_chance)):
+            enemy_katsuragi_plant_timer = 24; enemy_katsuragi_plant_pending = "pickup"
+            enemy_skill_cooldown = 90
+            skill_text = "P2 刀を拾う！"; skill_text_timer = 45
+            print("P2葛城 刀を拾う！")
+        elif (not enemy_katsuragi_barehand and KATSURAGI_BAREHAND_COST <= enemy_super_gauge < 100
+                and dist > 260 and random.random() < 0.010 * skill_chance):
+            enemy_super_gauge = enemy_super_gauge - KATSURAGI_BAREHAND_COST
+            enemy_katsuragi_plant_timer = 26; enemy_katsuragi_plant_pending = "plant"
+            enemy_skill_cooldown = 200
+            skill_text = "P2 素手！ 刀を突き刺した"; skill_text_timer = 55
+            print("P2葛城 素手！")
+        elif (enemy_katsuragi_barehand and enemy_katsuragi_sword_x is not None
+                and abs(enemy_x + 25 - enemy_katsuragi_sword_x) > KATSURAGI_PICKUP_RANGE
+                and enemy_hp < enemy_max_hp() * 0.35):
+            # HPが減ったら刀の場所まで戻って拾いに行く
+            enemy_x = max(0, min(750, enemy_x + (6 if enemy_katsuragi_sword_x > enemy_x + 25 else -6)))
     # つかみ発生判定（ガード中でもつかめる。空中には当たらない）
     if mur_grab_startup > 0 and cutin_timer == 0:
         mur_grab_startup = mur_grab_startup - 1
@@ -5453,7 +6457,14 @@ while running:
                 enemy_water_balls.remove(_ball)
         if not b_hit and not game_over:
             if b_enemy:
-                if (mur_barrier_timer > 0 or komai_projectile_null_active()) and ball_rect.colliderect(player_rect.inflate(50, 50)):
+                if (player_char == "katana" and not katsuragi_barehand and guarding and not crouching
+                        and ball_rect.colliderect(player_rect)):
+                    mur_super_ball[2] = -bdir; mur_super_ball[3] = False; mur_super_ball[4] = False
+                    player_guard_hit_timer = 14
+                    spawn_clash_effect(bx, by)
+                    skill_text = "巨大弾を跳ね返し！"; skill_text_timer = 55
+                    print("葛城 巨大弾を跳ね返した！")
+                elif (mur_barrier_timer > 0 or komai_projectile_null_active()) and ball_rect.colliderect(player_rect.inflate(50, 50)):
                     skill_text = "おっそうだな（バリア破壊）" if mur_barrier_timer > 0 else "飛び道具無効！"
                     mur_barrier_timer = 0
                     mur_super_ball = None
@@ -5481,7 +6492,16 @@ while running:
                         game_over = True
                         print("P1 K.O.!")
             else:
-                if (enemy_mur_barrier_timer > 0 or komai_projectile_null_active(enemy=True)) and ball_rect.colliderect(enemy_rect.inflate(50, 50)):
+                if (enemy_char == "katana" and not enemy_katsuragi_barehand and not enemy_crouching
+                        and ((two_player and p2_guarding) or ((not training) and enemy_sleep_timer == 0
+                             and random.randint(1, 100) <= params[difficulty]["guard"]))
+                        and ball_rect.colliderect(enemy_rect)):
+                    mur_super_ball[2] = -bdir; mur_super_ball[3] = True; mur_super_ball[4] = False
+                    enemy_guard_timer = 14
+                    spawn_clash_effect(bx, by)
+                    skill_text = "P2 巨大弾を跳ね返し！"; skill_text_timer = 55
+                    print("P2葛城 巨大弾を跳ね返した！")
+                elif (enemy_mur_barrier_timer > 0 or komai_projectile_null_active(enemy=True)) and ball_rect.colliderect(enemy_rect.inflate(50, 50)):
                     enemy_mur_barrier_timer = 0
                     mur_super_ball = None
                     spawn_clash_effect(bx, by)
@@ -5622,8 +6642,16 @@ while running:
     # ;パンチ :キック ]飛び道具(長押しチャージ) O=U必殺 P=I必殺 @=O必殺 /コマファイアー Enter超必殺
     # YAJUはO=ビースト P=アイスティー。右Shift+;・:=強攻撃、J左 Kガード Iジャンプ L右 ¥しゃがみ
     if two_player:
-        _p2_punch = P2_KEY_PUNCH in p2_pressed
-        _p2_kick = P2_KEY_KICK in p2_pressed
+        # P2通常技はP1と同じく「硬直中に押しておけば硬直明けに出る」方式。
+        # コンボのキャンセル硬直（4F）中に次の技を押しても捨てられない。押しっぱなし連打はしない。
+        _p2_punch_held = bool(keys[P2_KEY_PUNCH]) or ";" in p2_symbol_held
+        _p2_kick_held = bool(keys[P2_KEY_KICK]) or ":" in p2_symbol_held
+        if not _p2_punch_held:
+            p2_punch_pressed = False
+        if not _p2_kick_held:
+            p2_kick_pressed = False
+        _p2_punch = _p2_punch_held and not p2_punch_pressed
+        _p2_kick = _p2_kick_held and not p2_kick_pressed
         _p2_proj = P2_KEY_PROJECTILE in p2_pressed
         _p2_proj_held = bool(keys[P2_KEY_PROJECTILE]) or "]" in p2_symbol_held
         _p2_u = pygame.K_o in p2_pressed
@@ -5638,7 +6666,9 @@ while running:
         _p2_can = (intro_timer == 0 and cutin_timer == 0 and not game_over and enemy_stun == 0
                    and enemy_sleep_timer == 0 and mur_grab_state == ""
                    and gaki_snapshot.get("mur_grab_state", "") == "" and not _p2_busy)
-        _p2_can_skill = _p2_can and p2_attack_timer == 0 and enemy_on_ground and not p2_crouching and not p2_guarding
+        p2_cancel_ready = (p2_route["cancel_window"] > 0 and p2_attack_timer > 0
+                           and p2_attack_kind in ATTACKS)
+        _p2_can_skill = _p2_can and (p2_attack_timer == 0 or p2_cancel_ready) and enemy_on_ground and not p2_crouching and not p2_guarding
         if _p2_super and enemy_char == "long_coat" and intro_timer == 0 and cutin_timer == 0 and not game_over:
             p2_super_buffer = 24
         elif p2_super_buffer > 0:
@@ -5647,8 +6677,10 @@ while running:
         if enemy_char == "black_jacket" and intro_timer == 0 and cutin_timer == 0 and not game_over and mur_grab_state == "":
             if (_p2_proj_held and enemy_komai_charge_release_timer == 0 and enemy_komai_breathless_timer == 0
                     and enemy_komai_tackle_timer == 0 and enemy_komai_cola_timer == 0 and enemy_stun == 0
-                    and enemy_sleep_timer == 0 and enemy_on_ground and not p2_crouching and not p2_guarding
-                    and (p2_attack_timer == 0 or enemy_komai_charge_frames > 0)):
+                    and enemy_sleep_timer == 0 and enemy_on_ground and not p2_crouch_held and not p2_guard_held
+                    and (p2_attack_timer == 0 or enemy_komai_charge_frames > 0 or p2_cancel_ready)):
+                if p2_cancel_ready and enemy_komai_charge_frames == 0:
+                    consume_combo_cancel(p2_route)
                 enemy_komai_charge_frames = min(KOMAI_CHARGE_MAX, enemy_komai_charge_frames + 1)
                 p2_attack_timer = max(p2_attack_timer, 2)
                 p2_attack_total = max(p2_attack_total, 2)
@@ -5656,7 +6688,17 @@ while running:
                 enemy_attack_kind = "komai_charge"
                 _p2_release = enemy_komai_charge_frames >= KOMAI_CHARGE_MAX
             else:
-                _p2_release = not _p2_proj_held
+                # P1と同じ修正: 動けない状態で離しても出ず、溜めた分も消える
+                _p2_can_release = (enemy_stun == 0 and enemy_sleep_timer == 0 and enemy_on_ground
+                                   and not p2_crouch_held and not p2_guard_held
+                                   and enemy_komai_breathless_timer == 0
+                                   and enemy_komai_tackle_timer == 0
+                                   and enemy_komai_cola_timer == 0
+                                   and (p2_attack_timer == 0 or p2_attack_kind == "komai_charge"))
+                _p2_release = not _p2_proj_held and _p2_can_release
+                if enemy_komai_charge_frames > 0 and not _p2_can_release:
+                    enemy_komai_charge_frames = 0
+                    print("P2 KOMAIチャージ消滅（動けない状態のため）")
             if enemy_komai_charge_frames > 0 and _p2_release:
                 enemy_komai_charge_damage = int(round(18 + enemy_komai_charge_frames * 0.45))
                 enemy_komai_fatigue = min(100.0, enemy_komai_fatigue + 4 + enemy_komai_charge_frames / 14)
@@ -5792,13 +6834,44 @@ while running:
                         p2_attack_kind = "yaju_beast" if _p2_u else "yaju_ice_tea"
                         enemy_attack_kind = p2_attack_kind
                         print("P2超必殺", "ビースト！" if _p2_u else "アイスティー！")
+            elif enemy_char == "katana":
+                if _p2_u and enemy_super_gauge >= KATSURAGI_MIKIRI_COST:
+                    enemy_super_gauge = enemy_super_gauge - KATSURAGI_MIKIRI_COST
+                    enemy_katsuragi_mikiri_timer = KATSURAGI_MIKIRI_WINDOW
+                    p2_attack_timer = 22; p2_attack_total = 22
+                    p2_attack_kind = "katsuragi_mikiri"; enemy_attack_kind = "katsuragi_mikiri"
+                    skill_text = "P2 見切り構え！"; skill_text_timer = 40
+                elif _p2_i:
+                    if enemy_katsuragi_barehand:
+                        if enemy_katsuragi_sword_x is not None and abs(enemy_x + 25 - enemy_katsuragi_sword_x) <= KATSURAGI_PICKUP_RANGE:
+                            enemy_katsuragi_plant_timer = 24; enemy_katsuragi_plant_pending = "pickup"
+                            p2_attack_timer = 24; p2_attack_total = 24
+                            p2_attack_kind = "katsuragi_pickup"; enemy_attack_kind = "katsuragi_pickup"
+                            skill_text = "P2 刀を拾う！"; skill_text_timer = 45
+                        else:
+                            skill_text = "P2 刀が遠い…刀の近くでPを押して拾う"; skill_text_timer = 55
+                    elif enemy_super_gauge >= KATSURAGI_BAREHAND_COST:
+                        enemy_super_gauge = enemy_super_gauge - KATSURAGI_BAREHAND_COST
+                        enemy_katsuragi_plant_timer = 26; enemy_katsuragi_plant_pending = "plant"
+                        p2_attack_timer = 26; p2_attack_total = 26
+                        p2_attack_kind = "katsuragi_plant"; enemy_attack_kind = "katsuragi_plant"
+                        skill_text = "P2 素手！ 刀を突き刺した"; skill_text_timer = 55
+                elif _p2_super and enemy_super_gauge >= 100:
+                    if enemy_katsuragi_barehand:
+                        skill_text = "P2 素手中は超必殺が出せない（刀を拾って）"; skill_text_timer = 55
+                    else:
+                        enemy_super_gauge = 0
+                        cutin_timer = CUTIN_FRAMES; cutin_owner = "enemy"
+                        p2_attack_timer = 55; p2_attack_total = 55
+                        p2_attack_kind = "katsuragi_super"; enemy_attack_kind = "katsuragi_super"
+                        print("P2超必殺 動くと当たらないだろ！？（Enter長押しでチャージ）")
             elif enemy_char == "gray_hoodie":
                 if _p2_u or _p2_i or _p2_o or _p2_m or _p2_super:
                     p2_attack_timer = 14; p2_attack_total = 14; p2_attack_kind = "gaki_mirror"; enemy_attack_kind = "gaki_mirror"
                     enemy_mirror_pose_timer = max(enemy_mirror_pose_timer, 14)
         # KMR超必殺はゲージ1/5から、しゃがみ・ガード中からでも（入力バッファ付き）
         if (enemy_char == "long_coat" and p2_super_buffer > 0 and intro_timer == 0 and cutin_timer == 0
-                and not game_over and enemy_stun == 0 and enemy_sleep_timer == 0 and p2_attack_timer == 0
+                and not game_over and enemy_stun == 0 and enemy_sleep_timer == 0 and (p2_attack_timer == 0 or p2_cancel_ready)
                 and enemy_on_ground and mur_grab_state == "" and not enemy_kmr_busy
                 and enemy_super_gauge >= KMR_SUPER_MIN_GAUGE):
             p2_super_buffer = 0
@@ -5809,9 +6882,12 @@ while running:
             p2_attack_timer = 55; p2_attack_total = 55; p2_attack_kind = "kmr_super"; enemy_attack_kind = "kmr_super"
             print("P2超必殺 なめてんじゃねーぞ！", enemy_kmr_barrage_max_hits, "発")
         # 飛び道具（KOMAIはチャージ、MURは水玉2連、それ以外はカレーバースト）
-        if (_p2_proj and enemy_char != "black_jacket" and _p2_can and p2_attack_timer == 0
+        if (_p2_proj and enemy_char != "black_jacket" and not (enemy_char == "katana" and enemy_katsuragi_barehand) and _p2_can and (p2_attack_timer == 0 or p2_cancel_ready)
                 and not p2_guarding and not p2_crouching and p2_curry_cooldown == 0
                 and not enemy_curry_active and not enemy_water_balls):
+            if p2_cancel_ready:
+                consume_combo_cancel(p2_route)
+                p2_attack_timer = 0
             enemy_curry_pose_timer = 24
             p2_attack_kind = "curry"; enemy_attack_kind = "curry"
             if enemy_char == "white_tshirt":
@@ -5820,8 +6896,9 @@ while running:
                 enemy_water_balls.append([enemy_x + 25 + _edir * 45, enemy_y + 15, _edir, 24])
                 print("P2の便乗バースト!")
             else:
-                p2_curry_cooldown = 60
+                p2_curry_cooldown = 78 if enemy_char == "katana" else 60
                 enemy_curry_active = True
+                enemy_curry_owner_char = enemy_char
                 enemy_curry_direction = _edir
                 if enemy_char == "blue_glasses":
                     enemy_curry_x = enemy_x + 25 + _edir * 30 - 15
@@ -5829,8 +6906,8 @@ while running:
                 else:
                     enemy_curry_x = enemy_x + 50 if _edir == 1 else enemy_x - 30
                     enemy_curry_y = enemy_y - 40
-                print("P2のカレーバースト!")
-        # 通常技（MUR/KOMAIは発生待ち、GTは硬直短い）
+                print("P2の斬撃波!" if enemy_char == "katana" else "P2のカレーバースト!")
+        # 通常技 SF方式: 発生後に判定。硬直中の入力はバッファ、ターゲットだけ硬直中断できる
         _p2_execute = None
         if p2_pending_timer > 0 and cutin_timer == 0:
             if (enemy_stun > 0 and not frame_enemy_armor) or game_over or mur_grab_state != "":
@@ -5840,9 +6917,10 @@ while running:
                 if p2_pending_timer == 0 and p2_pending_kind:
                     _p2_execute = p2_pending_kind
                     p2_pending_kind = ""
-        if _p2_can and p2_attack_timer == 0 and not p2_guarding and enemy_komai_charge_frames == 0 and (_p2_punch or _p2_kick):
+        _p2_start_kind = None
+        _p2_start_target = False
+        if _p2_can and not p2_guarding and enemy_komai_charge_frames == 0 and (_p2_punch or _p2_kick):
             _heavy = keys[pygame.K_RSHIFT]
-            # 方向技だけはP1と同じく相手基準で判定する（移動自体はJ左・L右）
             _fwd = p2_right_held if _edir == 1 else p2_left_held
             _back = p2_left_held if _edir == 1 else p2_right_held
             if _p2_punch:
@@ -5852,7 +6930,8 @@ while running:
                     _kind = "crouch_punch"
                 elif _heavy:
                     _kind = "heavy_punch"
-                elif _fwd and enemy_step_window > 0 and enemy_dash_direction == _edir:
+                elif _fwd and ((enemy_step_window > 0 and enemy_dash_direction == _edir)
+                               or "forward_punch" in target_next_options(enemy_char, p2_route["history"])):
                     _kind = "forward_punch"
                 elif _back:
                     _kind = "back_punch"
@@ -5865,34 +6944,57 @@ while running:
                     _kind = "crouch_kick"
                 elif _heavy:
                     _kind = "heavy_kick"
-                elif _fwd and enemy_step_window > 0 and enemy_dash_direction == _edir:
+                elif _fwd and ((enemy_step_window > 0 and enemy_dash_direction == _edir)
+                               or "forward_kick" in target_next_options(enemy_char, p2_route["history"])):
                     _kind = "forward_kick"
                 elif _back:
                     _kind = "back_kick"
                 else:
                     _kind = "light_kick"
             if _kind:
-                _spec = ATTACKS[_kind]
-                p2_attack_kind = _kind; enemy_attack_kind = _kind
-                if not enemy_on_ground:
-                    p2_jump_used = True
-                if enemy_char in ("white_tshirt", "black_jacket"):
-                    if enemy_char == "black_jacket":
-                        _startup = KOMAI_STARTUP.get(_kind, 9)
-                        if enemy_komai_speed_timer > 0:
-                            _startup = max(2, _startup // 2)
-                        _rec_mult = 0.80 if enemy_komai_speed_timer > 0 else 1.45
-                        enemy_komai_fatigue = min(100.0, enemy_komai_fatigue + KOMAI_FATIGUE.get(_kind, 4))
-                    else:
-                        _startup = MUR_STARTUP.get(_kind, 5)
-                        _rec_mult = MUR_RECOVERY_MULT
-                    p2_pending_kind = _kind
-                    p2_pending_timer = _startup
-                    p2_attack_timer = _startup + max(7, int(_spec["rec"] * _rec_mult))
+                if _p2_punch:
+                    p2_punch_pressed = True
                 else:
-                    p2_attack_timer = max(5, int(_spec["rec"] * GT_RECOVERY_MULT)) if enemy_char == "beige_coat" else _spec["rec"]
-                    _p2_execute = _kind
-                p2_attack_total = p2_attack_timer
+                    p2_kick_pressed = True
+                if (p2_pending_timer == 0 and p2_attack_timer > 0 and p2_route["window"] > 0
+                        and _kind in target_next_options(enemy_char, p2_route["history"])):
+                    _p2_start_kind = _kind; _p2_start_target = True
+                elif p2_attack_timer == 0 and p2_pending_timer == 0:
+                    _p2_start_kind = _kind
+                elif p2_attack_kind in ATTACKS or p2_attack_timer == 0:
+                    p2_buffered_kind = _kind; p2_buffer_timer = COMBO_INPUT_BUFFER_FRAMES
+        if _p2_start_kind is None and p2_buffered_kind and p2_pending_timer == 0 and _p2_can:
+            if (p2_attack_timer > 0 and p2_route["window"] > 0
+                    and p2_buffered_kind in target_next_options(enemy_char, p2_route["history"])):
+                _p2_start_kind = p2_buffered_kind; _p2_start_target = True
+                p2_buffered_kind = ""; p2_buffer_timer = 0
+            elif p2_attack_timer == 0:
+                _p2_start_kind = p2_buffered_kind
+                p2_buffered_kind = ""; p2_buffer_timer = 0
+        if _p2_start_kind is not None:
+            _startup = normal_startup(enemy_char, _p2_start_kind, enemy_yaju_beast,
+                                      target=_p2_start_target,
+                                      speed_up=enemy_komai_speed_timer > 0,
+                                      barehand=enemy_katsuragi_barehand)
+            p2_pending_kind = _p2_start_kind
+            p2_pending_timer = _startup
+            p2_attack_timer = _startup + normal_recovery(enemy_char, _p2_start_kind,
+                                                         speed_up=enemy_komai_speed_timer > 0,
+                                                         barehand=enemy_katsuragi_barehand)
+            p2_attack_total = p2_attack_timer
+            p2_attack_kind = _p2_start_kind; enemy_attack_kind = _p2_start_kind
+            if enemy_char == "black_jacket":
+                enemy_komai_fatigue = min(100.0, enemy_komai_fatigue + KOMAI_FATIGUE.get(_p2_start_kind, 4))
+            if not enemy_on_ground:
+                p2_jump_used = True
+            if _p2_start_target:
+                p2_route["connection"] = "TARGET"; p2_route["flash"] = 45
+                p2_route["flash_text"] = "ターゲットコンボ！"
+                p2_route["window"] = 0; p2_route["cancel_window"] = 0
+                enemy_x = max(0, min(750, enemy_x + 14 * _edir))
+            elif p2_combo_active and player_stun > 0:
+                p2_route["connection"] = "LINK"; p2_route["flash"] = 45
+                p2_route["flash_text"] = "目押しリンク！"
         if _p2_execute:
             _spec = ATTACKS[_p2_execute]
             if not enemy_on_ground and _p2_execute == "dive_kick":
@@ -5903,8 +7005,9 @@ while running:
                 enemy_step_window = 0
                 enemy_dash_timer = 0
                 enemy_x = max(0, min(750, enemy_x + _spec["step"] * _edir))
-            _ax = enemy_x + 50 if _edir == 1 else enemy_x - _spec["reach"]
-            _atk_rect = pygame.Rect(_ax, enemy_y + _spec["y"], _spec["reach"], _spec["h"])
+            _reach = attack_reach(enemy_char, _p2_execute, enemy_katsuragi_barehand)
+            _ax = enemy_x + 50 if _edir == 1 else enemy_x - _reach
+            _atk_rect = pygame.Rect(_ax, enemy_y + _spec["y"], _reach, _spec["h"])
             if _atk_rect.colliderect(player_rect):
                 if _p2_execute == "dive_kick":
                     enemy_dive_hit_done = True
@@ -5913,9 +7016,15 @@ while running:
                 _pierce = enemy_char == "white_tshirt" and _p2_execute in ("heavy_punch", "heavy_kick")
                 _blocked_eff = _blocked and not _pierce
                 _dmg = 0 if _parried or (just_guard and _blocked) else enemy_damage(_spec["chip"] if _blocked_eff else _spec["dmg"])
+                # コンボ追撃（相手がのけぞり中）の通常技だけダメージ補正＋押し戻し増加
+                _combo_follow = p2_combo_active and _frame_start_player_stun > 0 and not _blocked_eff and not _parried
+                if _combo_follow and _dmg > 0:
+                    _dmg = max(1, int(round(_dmg * combo_damage_scale(p2_combo_count, enemy_char, enemy_yaju_beast))))
                 player_hp = player_hp - _dmg
-                player_vx = 0 if _parried or (just_guard and _blocked) or enemy_char == "gray_hoodie" else (_spec["kb"] * 0.4 if _blocked_eff else _spec["kb"] * (0.6 if enemy_char == "beige_coat" else 1)) * _edir
-                player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if _parried or _blocked_eff or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else _spec["stun"] + (MUR_HITSTUN_BONUS if enemy_char == "white_tshirt" else 0))
+                player_vx = 0 if _parried or (just_guard and _blocked) or enemy_char == "gray_hoodie" else (_spec["kb"] * 0.4 if _blocked_eff else _spec["kb"] * (0.6 if enemy_char == "beige_coat" else 1) * (combo_knockback_mult(p2_combo_count, enemy_char, enemy_yaju_beast) if _combo_follow else 1)) * _edir
+                player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if _parried or _blocked_eff or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else _spec["stun"] + combo_profile(enemy_char, enemy_yaju_beast)["stun_bonus"])
+                if _combo_follow and player_stun > 0:
+                    player_stun = max(COMBO_HITSTUN_MIN_FRAMES, player_stun - combo_profile(enemy_char, enemy_yaju_beast)["decay"] * p2_combo_count)
                 player_hit_heavy = (not _blocked_eff) and _spec["dmg"] >= 14 and enemy_char not in ("beige_coat", "gray_hoodie")
                 if _blocked_eff and enemy_char != "gray_hoodie":
                     player_guard_hit_timer = 10
@@ -5923,11 +7032,20 @@ while running:
                     velocity_y = _spec["launch"]
                     on_ground = False
                 hitstop = _spec["stop"]
+                _clean_hit = (not _parried and not _blocked_eff and not (just_guard and _blocked)
+                              and not frame_player_armor and not frame_player_counter
+                              and gt_clone_charges == 0 and player_mirror_timer <= 0
+                              and shankh_parry_timer <= 0
+                              and not (player_invuln_timer > 0 and (player_wakeup_invuln or _frame_start_player_stun == 0)))
+                register_combo_hit(p2_route, enemy_char, _p2_execute, _blocked_eff, _clean_hit,
+                                   p2_attack_timer, player_stun)
                 print("P2の" + _spec["name"] + "! P1 HP:", player_hp)
                 if player_hp <= 0:
                     player_hp = 0
                     game_over = True
                     print("P1 K.O.!")
+            elif _p2_execute != "dive_kick":
+                clear_combo_route(p2_route)
     # 敵MUR固有スキルAI: 近距離つかみ / 中距離剣 / 飛び道具にバリア / ゲージMAXで巨大弾
     if (enemy_char == "white_tshirt" and intro_timer == 0 and cutin_timer == 0 and not training and not two_player
             and not game_over and enemy_stun == 0 and enemy_on_ground and not enemy_crouching
@@ -6013,9 +7131,13 @@ while running:
     if intro_timer == 0 and cutin_timer == 0 and enemy_flag_timer == 0 and enemy_super_timer <= 95 and mur_grab_state == "" and enemy_mur_grab_startup == 0 and not enemy_komai_busy and not enemy_gt_busy and not enemy_kmr_busy and enemy_komai_counter_timer == 0 and not training and not two_player and not game_over and enemy_stun == 0:
         # 敵MURは少し遅く、敵KOMAIは一撃が重い代わり遅め（コーラ中は速い）。敵GTは糞速い
         if enemy_char == "beige_coat" and enemy_attack_kind != "curry":
-            enemy_timer = enemy_timer + 2.1
+            enemy_timer = enemy_timer + 1.8  # GTは速いが、攻撃間隔の調整で少しだけ間を空けた
         elif enemy_char == "black_jacket" and enemy_attack_kind != "curry":
             enemy_timer = enemy_timer + (1.20 if enemy_komai_speed_timer > 0 else 0.75)  # 敵KOMAIの攻撃頻度を少し上げた（0.60→0.75）
+        elif enemy_char == "katana" and enemy_katsuragi_barehand and enemy_attack_kind != "curry":
+            enemy_timer = enemy_timer + 1.20  # 葛城・素手は攻撃速度アップ
+        elif enemy_char == "katana" and enemy_attack_kind != "curry":
+            enemy_timer = enemy_timer + 0.80  # 葛城・刀モードは攻撃間隔が長め（斬撃が重い）
         else:
             enemy_timer = enemy_timer + (0.88 if enemy_char == "white_tshirt" and enemy_attack_kind != "curry" else 1)
         if enemy_timer >= params[difficulty]["interval"]:
@@ -6046,9 +7168,12 @@ while running:
                     enemy_water_balls.append([enemy_x + 25 + edir2 * 45, enemy_y + 15, edir2, 8])
                     enemy_water_balls.append([enemy_x + 25 + edir2 * 45, enemy_y + 15, edir2, 24])
                     print("P2の便乗バースト!")
+            elif kind == "curry" and enemy_char == "katana" and enemy_katsuragi_barehand:
+                pass  # 素手中は斬撃波が出せない
             elif kind == "curry":
                 if not enemy_curry_active:
                     enemy_curry_active = True
+                    enemy_curry_owner_char = enemy_char
                     enemy_curry_pose_timer = 24
                     enemy_curry_direction = edir
                     if enemy_char == "blue_glasses":
@@ -6070,8 +7195,9 @@ while running:
                     enemy_dive_active = True
                     enemy_dive_hit_done = False
                     enemy_dive_direction = edir
-                ex = enemy_x + 50 if edir == 1 else enemy_x - spec["reach"]
-                atk_rect = pygame.Rect(ex, enemy_y + spec["y"], spec["reach"], spec["h"])
+                _reach = attack_reach(enemy_char, kind, enemy_katsuragi_barehand)
+                ex = enemy_x + 50 if edir == 1 else enemy_x - _reach
+                atk_rect = pygame.Rect(ex, enemy_y + spec["y"], _reach, spec["h"])
                 if atk_rect.colliderect(player_rect):
                     if kind == "dive_kick":
                         enemy_dive_hit_done = True
@@ -6085,7 +7211,7 @@ while running:
                     player_vx = 0 if parried or (just_guard and blocked) or enemy_char == "gray_hoodie" else (spec["kb"] * 0.4 if blocked_eff else spec["kb"] * (0.6 if enemy_char == "beige_coat" else 1)) * edir
                     # GTの通常技では相手が怯まない。GAKIは攻撃力0なので怯みも無い
                     # GTの攻撃では相手が怯まない。特にKOMAIはGTの攻撃で一切怯まない
-                    player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if parried or blocked_eff or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else spec["stun"] + (MUR_HITSTUN_BONUS if enemy_char == "white_tshirt" else 0))
+                    player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if parried or blocked_eff or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else spec["stun"] + combo_profile(enemy_char, enemy_yaju_beast)["stun_bonus"])
                     player_hit_heavy = (not blocked_eff) and spec["dmg"] >= 14 and enemy_char not in ("beige_coat", "gray_hoodie")
                     if blocked_eff and enemy_char != "gray_hoodie":
                         player_guard_hit_timer = 10
@@ -6132,13 +7258,26 @@ while running:
             parried = try_parry()
             blocked = guarding
             dmg = 0 if parried or (just_guard and blocked) else enemy_damage(spec["chip"] if blocked else spec["dmg"])
+            _combo_follow = two_player and p2_combo_active and _frame_start_player_stun > 0 and not blocked and not parried
+            if _combo_follow and dmg > 0:
+                dmg = max(1, int(round(dmg * combo_damage_scale(p2_combo_count, enemy_char, enemy_yaju_beast))))
             player_hp = player_hp - dmg
-            player_vx = 0 if parried or (just_guard and blocked) or enemy_char == "gray_hoodie" else (spec["kb"] * 0.4 if blocked else spec["kb"] * (0.6 if enemy_char == "beige_coat" else 1)) * enemy_dive_direction
-            player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if parried or blocked or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else spec["stun"] + (MUR_HITSTUN_BONUS if enemy_char == "white_tshirt" else 0))
+            player_vx = 0 if parried or (just_guard and blocked) or enemy_char == "gray_hoodie" else (spec["kb"] * 0.4 if blocked else spec["kb"] * (0.6 if enemy_char == "beige_coat" else 1) * (combo_knockback_mult(p2_combo_count, enemy_char, enemy_yaju_beast) if _combo_follow else 1)) * enemy_dive_direction
+            player_stun = player_stun if enemy_char == "gray_hoodie" else 0 if parried or blocked or (enemy_char == "beige_coat" and player_char == "black_jacket") else (player_stun if enemy_char == "beige_coat" else spec["stun"] + combo_profile(enemy_char, enemy_yaju_beast)["stun_bonus"])
+            if _combo_follow and player_stun > 0:
+                player_stun = max(COMBO_HITSTUN_MIN_FRAMES, player_stun - combo_profile(enemy_char, enemy_yaju_beast)["decay"] * p2_combo_count)
             player_hit_heavy = (not blocked) and enemy_char not in ("beige_coat", "gray_hoodie")
             if blocked and enemy_char != "gray_hoodie":
                 player_guard_hit_timer = 10
             hitstop = spec["stop"]
+            if two_player:
+                _clean_hit = (not parried and not blocked and not (just_guard and blocked)
+                              and not frame_player_armor and not frame_player_counter
+                              and gt_clone_charges == 0 and player_mirror_timer <= 0
+                              and shankh_parry_timer <= 0
+                              and not (player_invuln_timer > 0 and (player_wakeup_invuln or _frame_start_player_stun == 0)))
+                register_combo_hit(p2_route, enemy_char, "dive_kick", blocked, _clean_hit,
+                                   p2_attack_timer, player_stun)
             print("P2の急降下キック! P1 HP:", player_hp)
             if player_hp <= 0:
                 player_hp = 0
@@ -6146,11 +7285,10 @@ while running:
                 print("P1 K.O.!")
     if enemy_dive_active and enemy_on_ground:
         enemy_dive_active = False
-    # --- プレイヤー通常技（弱/強/方向/空中） ---
-    # 論理キー J弱パンチ K弱キック / Shift+J/K強 / ステップ後前+J/K踏み込み 後+J対空アッパー 後+K足払い
-    # 空中 F空中パンチ G空中キック X+G急降下キック（空中技は1ジャンプ1回）
+    # --- プレイヤー通常技（弱/強/方向/空中）SF方式 ---
+    # 発生フレームの後に判定が出る。硬直中に押した技は入力バッファに入り硬直明けに出る（目押し）。
+    # ターゲットコンボの次の技だけ、受付中に押すと硬直を中断して出る。
     pressed_kind = None
-    # MUR通常技は発生待ちを消化してから判定が出る。発生中に被弾したら潰れる
     if mur_pending_attack_timer > 0 and cutin_timer == 0:
         if (player_stun > 0 and not frame_player_armor) or game_over or mur_grab_state != "":
             mur_pending_attack_kind = ""
@@ -6160,68 +7298,88 @@ while running:
             if mur_pending_attack_timer == 0 and mur_pending_attack_kind:
                 pressed_kind = mur_pending_attack_kind
                 mur_pending_attack_kind = ""
-    if intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and attack_timer == 0 and not guarding and not komai_busy and not gt_busy and not kmr_busy:
+    _p1_start_kind = None
+    _p1_start_target = False
+    if intro_timer == 0 and cutin_timer == 0 and not game_over and player_stun == 0 and not guarding and not komai_busy and not gt_busy and not kmr_busy:
         shift = p1_heavy_held
         fwd_key = keys[pygame.K_d] if facing == 1 else keys[pygame.K_a]
         back_key = keys[pygame.K_a] if facing == 1 else keys[pygame.K_d]
+        _input_kind = None
         if p1_punch_held and not punch_pressed and (on_ground or not jump_kick_used):
             punch_pressed = True
             if not on_ground:
-                pressed_kind = "air_punch"
+                _input_kind = "air_punch"
             elif crouching:
-                pressed_kind = "crouch_punch"
+                _input_kind = "crouch_punch"
             elif shift:
-                pressed_kind = "heavy_punch"
-            elif fwd_key and player_step_window > 0 and dash_direction == facing:
-                pressed_kind = "forward_punch"  # 踏み込みはステップ中〜直後だけ
+                _input_kind = "heavy_punch"
+            elif fwd_key and ((player_step_window > 0 and dash_direction == facing)
+                              or "forward_punch" in target_next_options(player_char, p1_route["history"])):
+                _input_kind = "forward_punch"
             elif back_key:
-                pressed_kind = "back_punch"
+                _input_kind = "back_punch"
             else:
-                pressed_kind = "light_punch"
+                _input_kind = "light_punch"
         elif p1_kick_held and not kick_pressed and (on_ground or not jump_kick_used):
             kick_pressed = True
             if not on_ground:
-                pressed_kind = "dive_kick" if keys[pygame.K_x] else "jump_kick"
+                _input_kind = "dive_kick" if keys[pygame.K_x] else "jump_kick"
             elif crouching:
-                pressed_kind = "crouch_kick"
+                _input_kind = "crouch_kick"
             elif shift:
-                pressed_kind = "heavy_kick"
-            elif fwd_key and player_step_window > 0 and dash_direction == facing:
-                pressed_kind = "forward_kick"  # 踏み込みはステップ中〜直後だけ
+                _input_kind = "heavy_kick"
+            elif fwd_key and ((player_step_window > 0 and dash_direction == facing)
+                              or "forward_kick" in target_next_options(player_char, p1_route["history"])):
+                _input_kind = "forward_kick"
             elif back_key:
-                pressed_kind = "back_kick"
+                _input_kind = "back_kick"
             else:
-                pressed_kind = "light_kick"
-    if pressed_kind is not None and player_char in ("white_tshirt", "black_jacket") and attack_timer == 0:
-        # MURは発生が遅い代わり硬直短め。KOMAIは発生も硬直も遅い代わり一撃が重い（コーラ中は速い）
-        spec = ATTACKS[pressed_kind]
-        mur_pending_attack_kind = pressed_kind
-        if player_char == "black_jacket":
-            startup = KOMAI_STARTUP.get(pressed_kind, 9)
-            if komai_speed_timer > 0:
-                startup = max(2, startup // 2)
-            mur_pending_attack_timer = startup
-            rec_mult = 0.80 if komai_speed_timer > 0 else 1.45
-            komai_fatigue = min(100.0, komai_fatigue + KOMAI_FATIGUE.get(pressed_kind, 4))
-        else:
-            mur_pending_attack_timer = MUR_STARTUP.get(pressed_kind, 5)
-            rec_mult = MUR_RECOVERY_MULT
-        attack_timer = mur_pending_attack_timer + max(7, int(spec["rec"] * rec_mult))
+                _input_kind = "light_kick"
+        if _input_kind is not None:
+            if (mur_pending_attack_timer == 0 and attack_timer > 0 and p1_route["window"] > 0
+                    and _input_kind in target_next_options(player_char, p1_route["history"])):
+                _p1_start_kind = _input_kind; _p1_start_target = True
+            elif attack_timer == 0 and mur_pending_attack_timer == 0:
+                _p1_start_kind = _input_kind
+            elif player_attack_kind in ATTACKS or attack_timer == 0:
+                p1_buffered_kind = _input_kind; p1_buffer_timer = COMBO_INPUT_BUFFER_FRAMES
+        if _p1_start_kind is None and p1_buffered_kind and mur_pending_attack_timer == 0:
+            if (attack_timer > 0 and p1_route["window"] > 0
+                    and p1_buffered_kind in target_next_options(player_char, p1_route["history"])):
+                _p1_start_kind = p1_buffered_kind; _p1_start_target = True
+                p1_buffered_kind = ""; p1_buffer_timer = 0
+            elif attack_timer == 0:
+                _p1_start_kind = p1_buffered_kind
+                p1_buffered_kind = ""; p1_buffer_timer = 0
+    if _p1_start_kind is not None:
+        _spec_start = ATTACKS[_p1_start_kind]
+        _startup = normal_startup(player_char, _p1_start_kind, yaju_beast,
+                                  target=_p1_start_target, speed_up=komai_speed_timer > 0,
+                                  barehand=katsuragi_barehand)
+        mur_pending_attack_kind = _p1_start_kind
+        mur_pending_attack_timer = _startup
+        attack_timer = _startup + normal_recovery(player_char, _p1_start_kind,
+                                                  speed_up=komai_speed_timer > 0,
+                                                  barehand=katsuragi_barehand)
         player_attack_total = attack_timer
-        player_attack_kind = pressed_kind
+        player_attack_kind = _p1_start_kind
+        if player_char == "black_jacket":
+            komai_fatigue = min(100.0, komai_fatigue + KOMAI_FATIGUE.get(_p1_start_kind, 4))
         if not on_ground:
             jump_kick_used = True
-        if training and pressed_kind not in ("light_punch", "light_kick", "crouch_punch", "crouch_kick"):
-            skill_text = spec["name"] + "!"
+        if _p1_start_target:
+            p1_route["connection"] = "TARGET"; p1_route["flash"] = 45
+            p1_route["flash_text"] = "ターゲットコンボ！"
+            p1_route["window"] = 0; p1_route["cancel_window"] = 0
+            player_x = max(0, min(750, player_x + 14 * facing))  # 離れないよう少し踏み込む
+        elif combo_active and enemy_stun > 0:
+            p1_route["connection"] = "LINK"; p1_route["flash"] = 45
+            p1_route["flash_text"] = "目押しリンク！"
+        if training and _p1_start_kind not in ("light_punch", "light_kick", "crouch_punch", "crouch_kick"):
+            skill_text = _spec_start["name"] + "!"
             skill_text_timer = 28
-        pressed_kind = None
     if pressed_kind is not None:
         spec = ATTACKS[pressed_kind]
-        if player_char not in ("white_tshirt", "black_jacket"):
-            # GTは攻撃速度が糞速い（硬直0.45倍）
-            attack_timer = max(5, int(spec["rec"] * GT_RECOVERY_MULT)) if player_char == "beige_coat" else spec["rec"]
-            player_attack_total = attack_timer
-            player_attack_kind = pressed_kind
         if not on_ground:
             jump_kick_used = True
             if pressed_kind == "dive_kick":
@@ -6238,18 +7396,26 @@ while running:
             # 技名表示はトレーニングモードだけ
             skill_text = spec["name"] + "!"
             skill_text_timer = 28
-        ax = player_x + 50 if facing == 1 else player_x - spec["reach"]
-        atk_rect = pygame.Rect(ax, player_y + spec["y"], spec["reach"], spec["h"])
+        _reach = attack_reach(player_char, pressed_kind, katsuragi_barehand)
+        ax = player_x + 50 if facing == 1 else player_x - _reach
+        atk_rect = pygame.Rect(ax, player_y + spec["y"], _reach, spec["h"])
         if atk_rect.colliderect(enemy_rect):
             if pressed_kind == "dive_kick":
                 dive_kick_hit_done = True
             # MURの強攻撃はガード貫通
             enemy_guarded = (two_player and p2_guarding and (not spec.get("low") or p2_crouching) and not (player_char == "white_tshirt" and pressed_kind in ("heavy_punch", "heavy_kick"))) or ((not training) and enemy_sleep_timer == 0 and not (player_char == "white_tshirt" and pressed_kind in ("heavy_punch", "heavy_kick")) and random.randint(1,100) <= params[difficulty]["guard"] and (not spec.get("low") or enemy_crouching) and (enemy_timer < params[difficulty]["interval"] - 10 or difficulty in ("INSANE","BEAST")))
-            enemy_hp = enemy_hp - player_damage(spec["chip"] if enemy_guarded else spec["dmg"])
-            enemy_vx = 0 if player_char == "gray_hoodie" else (spec["kb"] * 0.4 if enemy_guarded else spec["kb"] * (0.6 if player_char == "beige_coat" else 1)) * facing
+            _dmg = player_damage(spec["chip"] if enemy_guarded else spec["dmg"])
+            # コンボ追撃（相手がのけぞり中）の通常技だけダメージ補正＋押し戻し増加
+            _combo_follow = combo_active and _frame_start_enemy_stun > 0 and not enemy_guarded
+            if _combo_follow and _dmg > 0:
+                _dmg = max(1, int(round(_dmg * combo_damage_scale(combo_count, player_char, yaju_beast))))
+            enemy_hp = enemy_hp - _dmg
+            enemy_vx = 0 if player_char == "gray_hoodie" else (spec["kb"] * 0.4 if enemy_guarded else spec["kb"] * (0.6 if player_char == "beige_coat" else 1) * (combo_knockback_mult(combo_count, player_char, yaju_beast) if _combo_follow else 1)) * facing
             # GTの通常技では相手が怯まない。GAKIは攻撃力0なので怯みも無い
             # GTの攻撃では相手が怯まない。特にKOMAIはGTの攻撃で一切怯まない
-            enemy_stun = enemy_stun if player_char == "gray_hoodie" else 0 if enemy_guarded or (player_char == "beige_coat" and enemy_char == "black_jacket") else (enemy_stun if player_char == "beige_coat" else spec["stun"] + (MUR_HITSTUN_BONUS if player_char == "white_tshirt" else 0))
+            enemy_stun = enemy_stun if player_char == "gray_hoodie" else 0 if enemy_guarded or (player_char == "beige_coat" and enemy_char == "black_jacket") else (enemy_stun if player_char == "beige_coat" else spec["stun"] + combo_profile(player_char, yaju_beast)["stun_bonus"])
+            if _combo_follow and enemy_stun > 0:
+                enemy_stun = max(COMBO_HITSTUN_MIN_FRAMES, enemy_stun - combo_profile(player_char, yaju_beast)["decay"] * combo_count)
             enemy_hit_heavy = (not enemy_guarded) and spec["dmg"] >= 14 and player_char not in ("beige_coat", "gray_hoodie")
             if enemy_guarded and player_char != "gray_hoodie":
                 enemy_guard_timer = 12
@@ -6262,11 +7428,21 @@ while running:
                 enemy_attack = 1 if pressed_kind in PUNCH_KINDS else 2
                 enemy_timer = params[difficulty]["interval"] - 1
                 enemy_stun = 0
+            # SF方式: 硬直は短くならない。代わりにターゲット受付と必殺キャンセル受付を開く。
+            # アーマー/カウンター/影分身/捌き/パリイ/無敵で無効化される当たりでは開かない。
+            _clean_hit = (not enemy_guarded and not frame_enemy_armor and not frame_enemy_counter
+                          and enemy_gt_clone_charges == 0 and enemy_mirror_timer <= 0
+                          and enemy_parry_timer <= 0
+                          and not (enemy_invuln_timer > 0 and (enemy_wakeup_invuln or _frame_start_enemy_stun == 0)))
+            register_combo_hit(p1_route, player_char, pressed_kind, enemy_guarded, _clean_hit,
+                               attack_timer, enemy_stun)
             print(spec["name"] + "！ P2 HP:", enemy_hp)
             if enemy_hp <= 0:
                 enemy_hp = 0
                 game_over = True
                 print("K.O.!")
+        elif pressed_kind != "dive_kick":
+            clear_combo_route(p1_route)  # 空振りではターゲットもキャンセルも開かない
     # --- 急降下キック持続判定（落下中ずっと足元に判定、1回だけ当たる） ---
     if dive_kick_active and not dive_kick_hit_done and not game_over and cutin_timer == 0:
         spec = ATTACKS["dive_kick"]
@@ -6275,9 +7451,15 @@ while running:
         if dive_rect.colliderect(pygame.Rect(enemy_x, enemy_y + (50 if enemy_crouching else 0), 50, 30 if enemy_crouching else 80)):
             dive_kick_hit_done = True
             enemy_guarded = (two_player and p2_guarding) or ((not training) and enemy_sleep_timer == 0 and random.randint(1,100) <= params[difficulty]["guard"] and (enemy_timer < params[difficulty]["interval"] - 10 or difficulty in ("INSANE","BEAST")))
-            enemy_hp = enemy_hp - player_damage(spec["chip"] if enemy_guarded else spec["dmg"])
-            enemy_vx = 0 if player_char == "gray_hoodie" else (spec["kb"] * 0.4 if enemy_guarded else spec["kb"] * (0.6 if player_char == "beige_coat" else 1)) * dive_direction
-            enemy_stun = enemy_stun if player_char == "gray_hoodie" else 0 if enemy_guarded or (player_char == "beige_coat" and enemy_char == "black_jacket") else (enemy_stun if player_char == "beige_coat" else spec["stun"] + (MUR_HITSTUN_BONUS if player_char == "white_tshirt" else 0))
+            _dmg = player_damage(spec["chip"] if enemy_guarded else spec["dmg"])
+            _combo_follow = combo_active and _frame_start_enemy_stun > 0 and not enemy_guarded
+            if _combo_follow and _dmg > 0:
+                _dmg = max(1, int(round(_dmg * combo_damage_scale(combo_count, player_char, yaju_beast))))
+            enemy_hp = enemy_hp - _dmg
+            enemy_vx = 0 if player_char == "gray_hoodie" else (spec["kb"] * 0.4 if enemy_guarded else spec["kb"] * (0.6 if player_char == "beige_coat" else 1) * (combo_knockback_mult(combo_count, player_char, yaju_beast) if _combo_follow else 1)) * dive_direction
+            enemy_stun = enemy_stun if player_char == "gray_hoodie" else 0 if enemy_guarded or (player_char == "beige_coat" and enemy_char == "black_jacket") else (enemy_stun if player_char == "beige_coat" else spec["stun"] + combo_profile(player_char, yaju_beast)["stun_bonus"])
+            if _combo_follow and enemy_stun > 0:
+                enemy_stun = max(COMBO_HITSTUN_MIN_FRAMES, enemy_stun - combo_profile(player_char, yaju_beast)["decay"] * combo_count)
             enemy_hit_heavy = (not enemy_guarded) and player_char not in ("beige_coat", "gray_hoodie")
             if enemy_guarded and player_char != "gray_hoodie":
                 enemy_guard_timer = 12
@@ -6287,6 +7469,12 @@ while running:
                     enemy_timer = params[difficulty]["interval"] - 1
                     enemy_stun = 0
             hitstop = spec["stop"]
+            _clean_hit = (not enemy_guarded and not frame_enemy_armor and not frame_enemy_counter
+                          and enemy_gt_clone_charges == 0 and enemy_mirror_timer <= 0
+                          and enemy_parry_timer <= 0
+                          and not (enemy_invuln_timer > 0 and (enemy_wakeup_invuln or _frame_start_enemy_stun == 0)))
+            register_combo_hit(p1_route, player_char, "dive_kick", enemy_guarded, _clean_hit,
+                               attack_timer, enemy_stun)
             print("急降下キック！ P2 HP:", enemy_hp)
             if enemy_hp <= 0:
                 enemy_hp = 0
@@ -6298,7 +7486,12 @@ while running:
         punch_pressed = False
     if not p1_kick_held:
         kick_pressed = False
-    if intro_timer == 0 and cutin_timer == 0 and p1_projectile_held and player_char != "black_jacket" and not curry_pressed and not curry_active and not water_balls and curry_cooldown == 0 and mur_grab_state == "" and not game_over and player_stun == 0 and attack_timer == 0 and not guarding and not crouching and not gt_busy and not kmr_busy:
+    _p1_proj_cancel = (p1_route["cancel_window"] > 0 and attack_timer > 0
+                       and player_attack_kind in ATTACKS)
+    if intro_timer == 0 and cutin_timer == 0 and p1_projectile_held and player_char != "black_jacket" and not (player_char == "katana" and katsuragi_barehand) and not curry_pressed and not curry_active and not water_balls and curry_cooldown == 0 and mur_grab_state == "" and not game_over and player_stun == 0 and (attack_timer == 0 or _p1_proj_cancel) and not guarding and not crouching and not gt_busy and not kmr_busy:
+        if _p1_proj_cancel:
+            consume_combo_cancel(p1_route)
+            attack_timer = 0  # 飛び道具キャンセルで通常技の硬直を中断
         curry_pressed = True
         curry_pose_timer = 24
         if player_char == "white_tshirt":
@@ -6311,8 +7504,9 @@ while running:
                 skill_text_timer = 35
             print("便乗バースト！")
         else:
-            curry_cooldown = 60
+            curry_cooldown = 78 if player_char == "katana" else 60
             curry_active = True
+            curry_owner_char = player_char
             curry_direction = facing
             if player_char == "blue_glasses":
                 # Shankhは口からカレーバースト
@@ -6321,7 +7515,7 @@ while running:
             else:
                 curry_x = player_x + 50 if facing == 1 else player_x - 30
                 curry_y = player_y - 40
-            print("カレーバースト！")
+            print("斬撃波！" if player_char == "katana" else "カレーバースト！")
     if curry_cooldown > 0:
         curry_cooldown = curry_cooldown - 1
     if not p1_projectile_held:
@@ -6333,6 +7527,18 @@ while running:
         if cutin_timer == 0:
             enemy_curry_x = enemy_curry_x + 8 * enemy_curry_direction
         enemy_curry_rect = pygame.Rect(enemy_curry_x,enemy_curry_y,30,44)
+        if (cutin_timer == 0 and enemy_curry_active and player_char == "katana"
+                and not katsuragi_barehand and guarding and not crouching
+                and enemy_curry_rect.colliderect(player_rect)):
+            # 葛城: 立ちガードで飛び道具を刀で跳ね返す（素手中・しゃがみでは不可）
+            enemy_curry_active = False
+            curry_active = True; curry_owner_char = "katana"
+            curry_x = enemy_curry_x; curry_y = enemy_curry_y
+            curry_direction = -enemy_curry_direction
+            player_guard_hit_timer = 10
+            spawn_clash_effect(player_x + 25 + facing * 30, player_y + 20)
+            skill_text = "跳ね返し！"; skill_text_timer = 45
+            print("葛城 ガードで飛び道具を跳ね返した！")
         if cutin_timer == 0 and (mur_barrier_timer > 0 or komai_projectile_null_active()) and enemy_curry_rect.colliderect(player_rect.inflate(50, 50)):
             enemy_curry_active = False
             spawn_clash_effect(enemy_curry_x + 15, enemy_curry_y + 15)
@@ -6390,6 +7596,13 @@ while running:
             if not game_over and ball_rect.colliderect(enemy_rect):
                 water_balls.remove(ball)
                 enemy_guarded = (two_player and p2_guarding) or ((not training) and random.randint(1,100) <= params[difficulty]["guard"] and (enemy_timer < params[difficulty]["interval"] - 10 or difficulty in ("INSANE","BEAST")))
+                if enemy_char == "katana" and not enemy_katsuragi_barehand and enemy_guarded and not enemy_crouching:
+                    enemy_water_balls.append([ball[0], ball[1], -ball[2], 0])
+                    enemy_guard_timer = 10
+                    spawn_clash_effect(ball[0], ball[1])
+                    skill_text = "P2 跳ね返し！"; skill_text_timer = 45
+                    print("P2葛城 水玉を跳ね返した！")
+                    continue
                 enemy_hp = max(0, enemy_hp - (2 if enemy_guarded else 6))
                 enemy_vx = (1.5 if enemy_guarded else 4) * ball[2]
                 enemy_stun = 0 if enemy_guarded else 16
@@ -6425,6 +7638,13 @@ while running:
                 continue
             if not game_over and ball_rect.colliderect(player_rect):
                 enemy_water_balls.remove(ball)
+                if player_char == "katana" and not katsuragi_barehand and guarding and not crouching:
+                    water_balls.append([ball[0], ball[1], -ball[2], 0])
+                    player_guard_hit_timer = 10
+                    spawn_clash_effect(ball[0], ball[1])
+                    skill_text = "跳ね返し！"; skill_text_timer = 45
+                    print("葛城 水玉を跳ね返した！")
+                    continue
                 parried = try_parry()
                 blocked = guarding
                 dmg = 0 if parried or (just_guard and blocked) else (2 if blocked else 6)
@@ -6454,6 +7674,17 @@ while running:
             gaki_register_success("player", "カレー相殺で捌き成功")
         if enemy_char == "gray_hoodie":
             gaki_register_success("enemy", "カレー相殺で捌き成功")
+    if (curry_active and cutin_timer == 0 and enemy_char == "katana"
+            and not enemy_katsuragi_barehand and enemy_guarded and not enemy_crouching
+            and curry_rect.colliderect(enemy_rect)):
+        curry_active = False
+        enemy_curry_active = True; enemy_curry_owner_char = "katana"
+        enemy_curry_x = curry_x; enemy_curry_y = curry_y
+        enemy_curry_direction = -curry_direction
+        enemy_guard_timer = 10
+        spawn_clash_effect(enemy_x + 25 - facing * 30, enemy_y + 20)
+        skill_text = "P2 跳ね返し！"; skill_text_timer = 45
+        print("P2葛城 ガードで飛び道具を跳ね返した！")
     if curry_active and cutin_timer == 0 and (enemy_mur_barrier_timer > 0 or komai_projectile_null_active(enemy=True)) and curry_rect.colliderect(enemy_rect.inflate(50, 50)):
         curry_active = False
         spawn_clash_effect(curry_x + 15, curry_y + 15)
@@ -6481,6 +7712,61 @@ while running:
     elif cutin_timer == 0 and (curry_x > 800 or curry_x < -30):
         curry_active = False
 
+    # --- 無敵時間: 被弾直後/起き上がりの無敵中はダメージを無効化する ---
+    # カウンター構え・影分身・パリイ・捌きが成立する時はそちらを優先する（ご褒美を消さない）。
+    # 多段技は被弾直後無敵では止めない（起き上がり無敵では止める。GAKI確定勝利だけは止めない）。
+    # コンボ: 相手がまだのけぞり中（フレーム開始時にstun>0）の追撃は真コンボとして
+    # 被弾直後無敵を通す。のけぞりが終わった後の再ヒットは従来どおり無敵で止める（はめ防止）。
+    # 起き上がり無敵はのけぞり中でも止める。P1へのダメージは人間P2（2P VS/オンライン）の
+    # 追撃だけ通し、CPUの攻撃間隔・鬼畜さは従来どおりにする。
+    _player_multi_hit = (enemy_super_timer > 0 or bool(enemy_curry_rain) or enemy_komai_fire_timer > 0
+                         or enemy_kmr_barrage_timer > 0 or mur_grab_state == "enemy")
+    _enemy_multi_hit = (super_timer > 0 or bool(curry_rain) or komai_fire_timer > 0
+                        or kmr_barrage_timer > 0 or mur_grab_state == "player")
+    _gaki_guaranteed = gaki_super_timer > 0
+    if player_hp < prev_player_hp and prev_player_hp > 0 and not training:
+        _dealt = prev_player_hp - player_hp
+        _guarded_chip = guarding or player_guard_hit_timer > 0
+        _true_combo = two_player and _frame_start_player_stun > 0 and not player_wakeup_invuln
+        if (player_invuln_timer > 0 and not frame_player_counter and gt_clone_charges == 0
+                and shankh_parry_timer <= 0 and player_mirror_timer <= 0
+                and not _gaki_guaranteed and not _true_combo
+                and (player_wakeup_invuln or not _player_multi_hit)):
+            player_hp = prev_player_hp
+            game_over = False
+            player_stun = max(0, _frame_start_player_stun - 1)
+            player_hit_heavy = _frame_start_player_hit_heavy
+            if player_wakeup_invuln:
+                player_vx = 0
+            spawn_clash_effect(player_x + 25, player_y + 35)
+            print("無敵時間でダメージ無効！ P1 HP:", player_hp)
+        elif not _guarded_chip and not game_over:
+            # 被弾直後の短い無敵。重い一撃ほど少し長く、GTの高速連打は短めにして個性を残す
+            _invuln = 4 if enemy_char == "beige_coat" else 14 if _dealt >= 24 else 12 if _dealt >= 14 else POST_HIT_INVULN_FRAMES
+            if _invuln > player_invuln_timer:
+                player_invuln_timer = _invuln
+                player_wakeup_invuln = False
+    if enemy_hp < prev_enemy_hp and prev_enemy_hp > 0 and not training:
+        _dealt = prev_enemy_hp - enemy_hp
+        _guarded_chip = p2_guarding or enemy_guard_timer > 0
+        _true_combo = _frame_start_enemy_stun > 0 and not enemy_wakeup_invuln
+        if (enemy_invuln_timer > 0 and not frame_enemy_counter and enemy_gt_clone_charges == 0
+                and enemy_parry_timer <= 0 and enemy_mirror_timer <= 0
+                and not _gaki_guaranteed and not _true_combo
+                and (enemy_wakeup_invuln or not _enemy_multi_hit)):
+            enemy_hp = prev_enemy_hp
+            game_over = False
+            enemy_stun = max(0, _frame_start_enemy_stun - 1)
+            enemy_hit_heavy = _frame_start_enemy_hit_heavy
+            if enemy_wakeup_invuln:
+                enemy_vx = 0
+            spawn_clash_effect(enemy_x + 25, enemy_y + 35)
+            print("無敵時間でダメージ無効！ P2 HP:", enemy_hp)
+        elif not _guarded_chip and not game_over:
+            _invuln = 4 if player_char == "beige_coat" else 14 if _dealt >= 24 else 12 if _dealt >= 14 else POST_HIT_INVULN_FRAMES
+            if _invuln > enemy_invuln_timer:
+                enemy_invuln_timer = _invuln
+                enemy_wakeup_invuln = False
     # P2 Shankhパリイ / P2ジャストガード: このフレームの被弾を無効化する
     if two_player and enemy_parry_timer > 0 and enemy_hp < prev_enemy_hp and prev_enemy_hp > 0 and mur_grab_state == "":
         enemy_hp = prev_enemy_hp
@@ -6507,6 +7793,42 @@ while running:
         enemy_vx = 0
         enemy_guard_timer = 0
         print("P2ジャストガード！ ダメージ0")
+    # 葛城・見切り: 構え中に被弾したら無効化して相手を1秒スタンさせる
+    if frame_player_mikiri and player_hp < prev_player_hp and prev_player_hp > 0:
+        player_hp = prev_player_hp
+        game_over = False
+        player_stun = 0; player_hit_heavy = False; player_vx = 0
+        katsuragi_mikiri_timer = 0
+        if enemy_char == "black_jacket" and enemy_komai_armor_timer > 0:
+            skill_text = "見切り！ しかしアーマーで怯まない"; skill_text_timer = 60
+        else:
+            enemy_stun = max(enemy_stun, KATSURAGI_MIKIRI_STUN)
+            enemy_vx = 0; enemy_timer = 0; enemy_komai_charge_frames = 0
+            if two_player:
+                p2_attack_timer = 0; p2_pending_kind = ""; p2_pending_timer = 0
+            skill_text = "見切り！ 相手が1秒スタン"; skill_text_timer = 65
+        hitstop = max(hitstop, 5)
+        spawn_clash_effect(player_x + 25, player_y + 35)
+        print("見切り成功！ ダメージ無効＋相手1秒スタン")
+    if frame_enemy_mikiri and enemy_hp < prev_enemy_hp and prev_enemy_hp > 0:
+        enemy_hp = prev_enemy_hp
+        game_over = False
+        enemy_stun = 0; enemy_hit_heavy = False; enemy_vx = 0
+        enemy_katsuragi_mikiri_timer = 0
+        if player_char == "black_jacket" and komai_armor_timer > 0:
+            skill_text = "P2見切り！ しかしアーマーで怯まない"; skill_text_timer = 60
+        else:
+            player_stun = max(player_stun, KATSURAGI_MIKIRI_STUN)
+            player_vx = 0; attack_timer = 0; komai_charge_frames = 0
+            skill_text = "P2見切り！ 1秒スタン"; skill_text_timer = 65
+        hitstop = max(hitstop, 5)
+        spawn_clash_effect(enemy_x + 25, enemy_y + 35)
+        print("P2見切り成功！ ダメージ無効＋相手1秒スタン")
+    # 葛城・超必殺チャージ中はアーマー（ダメージは受けるが怯まずチャージが続く）
+    if katsuragi_super_state == "charge" and player_hp < prev_player_hp and player_hp > 0:
+        player_stun = 0; player_hit_heavy = False; player_vx = 0
+    if enemy_katsuragi_super_state == "charge" and enemy_hp < prev_enemy_hp and enemy_hp > 0:
+        enemy_stun = 0; enemy_hit_heavy = False; enemy_vx = 0
     # KOMAIカウンター/アーマー/チャージ中断の後処理（このフレームの被弾に対して）
     if frame_player_counter and player_hp < prev_player_hp and prev_player_hp > 0:
         incoming = prev_player_hp - player_hp
@@ -6697,7 +8019,9 @@ while running:
                            ("enemy_mur_sword_thrust_timer", "I"),
                            ("enemy_komai_charge_frames", "L"), ("enemy_komai_fire_timer", "M"),
                            ("enemy_gt_drill_timer", "U"), ("enemy_gt_dropkick_timer", "O"),
-                           ("enemy_kmr_lightning_timer", "U")):
+                           ("enemy_kmr_lightning_timer", "U"),
+                           ("enemy_katsuragi_mikiri_timer", "U"),
+                           ("enemy_katsuragi_plant_timer", "I")):
             if gaki_snapshot.get(_var, 0) == 0 and globals()[_var] > 0:
                 _threat_btn = _btn
         if cutin_owner == "enemy" and gaki_snapshot.get("cutin_owner") != "enemy":
@@ -6843,17 +8167,56 @@ while running:
     if player_dealt > 0 and not training:
         _gain_mult = GAUGE_GAIN_MULT.get(enemy_char, 1.0)
         enemy_super_gauge = min(100, enemy_super_gauge + player_dealt * 0.8 * _gain_mult)
-    if dealt > 0:
-        combo_count = combo_count + 1
+    # コンボ集計（P1）: のけぞり中の追撃で数え、合計は実際に減ったHPで数える。
+    # ガードの削り・GT/GAKIの怯まない当たりではコンボは始まらない。
+    _gt_rush = player_char == "beige_coat" and dealt >= 6  # GTは怯ませない代わり高速ラッシュで数える（ガード削りは除く）
+    if _gt_rush or (dealt > 0 and ((combo_active and _frame_start_enemy_stun > 0) or enemy_stun > 0)):
+        if (_gt_rush and combo_timer > 0 and combo_count > 0) or (combo_active and _frame_start_enemy_stun > 0):
+            combo_count = combo_count + 1
+        else:
+            combo_count = 1
+            combo_damage = 0
         combo_damage = combo_damage + dealt
-        combo_timer = 120
+        combo_active = True
+        combo_timer = 55 if _gt_rush else COMBO_DISPLAY_LINGER_FRAMES
         if training:
             damage_popups.append([dealt, enemy_x + 25, enemy_y - 30, 60])
-    if combo_timer > 0:
+    elif combo_active and enemy_stun <= 0 and player_char not in ("beige_coat", "gray_hoodie"):
+        # のけぞり終了＝コンボ途切れ。表示だけ少し残してから消す
+        combo_active = False
+        combo_timer = COMBO_DISPLAY_LINGER_FRAMES
+    if combo_active and player_char in ("beige_coat", "gray_hoodie") and combo_timer > 0 and dealt == 0:
+        combo_timer = combo_timer - 1
+        if combo_timer == 0:
+            combo_active = False; combo_count = 0; combo_damage = 0
+    if not combo_active and combo_timer > 0:
         combo_timer = combo_timer - 1
         if combo_timer == 0:
             combo_count = 0
             combo_damage = 0
+    # コンボ集計（P2）: 2P VSの人間P2用にP1と対称。CPU戦では表示も補正も使わない
+    _gt_rush2 = enemy_char == "beige_coat" and player_dealt >= 6
+    if _gt_rush2 or (player_dealt > 0 and ((p2_combo_active and _frame_start_player_stun > 0) or player_stun > 0)):
+        if (_gt_rush2 and p2_combo_timer > 0 and p2_combo_count > 0) or (p2_combo_active and _frame_start_player_stun > 0):
+            p2_combo_count = p2_combo_count + 1
+        else:
+            p2_combo_count = 1
+            p2_combo_damage = 0
+        p2_combo_damage = p2_combo_damage + player_dealt
+        p2_combo_active = True
+        p2_combo_timer = 55 if _gt_rush2 else COMBO_DISPLAY_LINGER_FRAMES
+    elif p2_combo_active and player_stun <= 0 and enemy_char not in ("beige_coat", "gray_hoodie"):
+        p2_combo_active = False
+        p2_combo_timer = COMBO_DISPLAY_LINGER_FRAMES
+    if p2_combo_active and enemy_char in ("beige_coat", "gray_hoodie") and p2_combo_timer > 0 and player_dealt == 0:
+        p2_combo_timer = p2_combo_timer - 1
+        if p2_combo_timer == 0:
+            p2_combo_active = False; p2_combo_count = 0; p2_combo_damage = 0
+    if not p2_combo_active and p2_combo_timer > 0:
+        p2_combo_timer = p2_combo_timer - 1
+        if p2_combo_timer == 0:
+            p2_combo_count = 0
+            p2_combo_damage = 0
     if training:
         player_hp = player_max_hp()
         enemy_hp = enemy_max_hp()
@@ -6868,6 +8231,20 @@ while running:
     draw_stage_background()
     draw_ground_shadow(player_x, player_y)
     draw_ground_shadow(enemy_x, enemy_y)
+    # 葛城が地面に突き刺した刀（素手中。近くでI/T/Pを押すと拾える）
+    for _sword_x, _enemy_sword in ((katsuragi_sword_x, False), (enemy_katsuragi_sword_x, True)):
+        if _sword_x is not None:
+            _simg = katsuragi_skill_sprites.get("sword_planted")
+            if _simg is not None:
+                if _enemy_sword:
+                    _simg = get_enemy_katsuragi_skill_image("sword_planted")
+                _simg = pygame.transform.smoothscale(_simg, (64, 96))
+                screen.blit(_simg, (_sword_x - 32, 284))
+            else:
+                pygame.draw.line(screen, (220, 235, 255), (_sword_x, 300), (_sword_x, 378), 5)
+                pygame.draw.line(screen, (60, 40, 30), (_sword_x - 10, 306), (_sword_x + 10, 306), 5)
+            _st = small_font.render("刀", True, (255, 240, 180))
+            screen.blit(_st, (_sword_x - _st.get_width() // 2, 256))
     ticks = pygame.time.get_ticks()
     if game_over and player_hp <= 0:
         player_pose = "ko" if ko_timer > 60 else "hit_heavy"
@@ -7004,6 +8381,33 @@ while running:
             else:
                 player_img = sprites[player_char][beast_fallback_pose(player_yaju_pose)]
                 player_yaju_pose = ""
+    player_katsuragi_pose = ""
+    if player_char == "katana":
+        if katsuragi_super_state == "charge":
+            player_katsuragi_pose = "super_charge"
+        elif katsuragi_super_state in ("dash1", "dash2"):
+            player_katsuragi_pose = "super_dash"
+        elif katsuragi_mikiri_timer > 0:
+            player_katsuragi_pose = "mikiri"
+        elif katsuragi_plant_timer > 0:
+            player_katsuragi_pose = "plant_sword" if katsuragi_plant_pending == "plant" else "pickup_sword"
+        elif katsuragi_barehand and player_pose not in ("ko", "hit", "hit_mid", "hit_heavy"):
+            if player_pose == "guard":
+                player_katsuragi_pose = "barehand_guard"
+            elif player_pose.startswith("crouch"):
+                player_katsuragi_pose = "barehand_crouch"
+            elif attack_timer > 0 and player_attack_kind in KICK_KINDS + ("crouch_kick",):
+                player_katsuragi_pose = "barehand_kick"
+            elif attack_timer > 0:
+                player_katsuragi_pose = "barehand_punch"
+            elif player_pose.startswith("walk"):
+                player_katsuragi_pose = "barehand_walk"
+            else:
+                player_katsuragi_pose = "barehand_idle"
+        if player_katsuragi_pose in katsuragi_skill_sprites:
+            player_img = katsuragi_skill_sprites[player_katsuragi_pose]
+        elif player_katsuragi_pose:
+            player_katsuragi_pose = ""  # 画像が無い旧zipでは通常ポーズで代用
     if player_down_timer > 0 and on_ground and not game_over:
         # 転倒中は寝た姿を優先（他スキルのポーズで上書きしない）
         if player_char == "blue_suit" and yaju_beast and "beast_ko" in yaju_skill_sprites:
@@ -7012,7 +8416,7 @@ while running:
         else:
             player_img = sprites[player_char]["ko"]
             player_yaju_pose = ""
-        player_komai_pose = ""; player_gt_pose = ""; player_kmr_pose = ""
+        player_komai_pose = ""; player_gt_pose = ""; player_kmr_pose = ""; player_katsuragi_pose = ""
     if player_sleep_timer > 0:
         # 眠っている間は倒れた姿（ビースト化していても眠る。獣姿のまま倒れる）
         if player_char == "blue_suit" and yaju_beast and "beast_ko" in yaju_skill_sprites:
@@ -7023,7 +8427,7 @@ while running:
             player_yaju_pose = ""
     player_guard_walking = (player_pose == "guard" and on_ground and not crouching and
                             (keys[pygame.K_a] or keys[pygame.K_d] or dash_timer > 0 or abs(player_vx) > 0.5))
-    if player_guard_walking and not player_yaju_pose:
+    if player_guard_walking and not player_yaju_pose and not player_katsuragi_pose:
         player_img = get_guard_walk_image(player_char, ticks)
     elif player_pose.startswith("walk") and walk_frames and player_char == "blue_glasses":
         player_img = walk_frames[(ticks // 80) % len(walk_frames)]
@@ -7092,7 +8496,8 @@ while running:
         player_draw_y = player_y - 16
     else:
         player_img = pygame.transform.smoothscale(player_img, (154, 134))
-    _player_dir = (kmr_barrage_dir if player_kmr_pose == "barrage"
+    _player_dir = (katsuragi_super_dir if katsuragi_super_state in ("charge", "dash1", "dash2")
+                   else kmr_barrage_dir if player_kmr_pose == "barrage"
                    else komai_tackle_dir if player_komai_pose.startswith("shoulder_tackle")
                    else gt_drill_dir if player_gt_pose == "drill"
                    else gt_dropkick_dir if player_gt_pose == "dropkick" else facing)
@@ -7107,7 +8512,7 @@ while running:
         center = (player_x + 25, player_draw_y + 67 - ko_angle / 85 * 10)
         player_img = grade_character(pygame.transform.rotate(player_img, ko_angle * facing))
         blit_character(player_img, player_img.get_rect(center=center).topleft)
-    else:
+    elif katsuragi_super_state != "wait":  # 超必殺: 壁に消えている間は描かない
         if gt_clone_charges > 0 and not player_gt_pose:
             for _off in (-58, 58)[:gt_clone_charges]:
                 _ghost = player_img.copy()
@@ -7255,6 +8660,33 @@ while running:
             else:
                 enemy_img = get_2p_image(enemy_char, beast_fallback_pose(enemy_yaju_pose))
                 enemy_yaju_pose = ""
+    enemy_katsuragi_pose = ""
+    if enemy_char == "katana":
+        if enemy_katsuragi_super_state == "charge":
+            enemy_katsuragi_pose = "super_charge"
+        elif enemy_katsuragi_super_state in ("dash1", "dash2"):
+            enemy_katsuragi_pose = "super_dash"
+        elif enemy_katsuragi_mikiri_timer > 0:
+            enemy_katsuragi_pose = "mikiri"
+        elif enemy_katsuragi_plant_timer > 0:
+            enemy_katsuragi_pose = "plant_sword" if enemy_katsuragi_plant_pending == "plant" else "pickup_sword"
+        elif enemy_katsuragi_barehand and enemy_pose not in ("ko", "hit", "hit_mid", "hit_heavy"):
+            if enemy_pose == "guard":
+                enemy_katsuragi_pose = "barehand_guard"
+            elif enemy_pose.startswith("crouch"):
+                enemy_katsuragi_pose = "barehand_crouch"
+            elif enemy_attack_kind in KICK_KINDS + ("crouch_kick",) and (enemy_guard_timer == 0):
+                enemy_katsuragi_pose = "barehand_kick"
+            elif enemy_pose.startswith("punch_seq") or enemy_pose in ("heavy_punch", "step_punch", "uppercut", "air_punch"):
+                enemy_katsuragi_pose = "barehand_punch"
+            elif enemy_pose.startswith("walk"):
+                enemy_katsuragi_pose = "barehand_walk"
+            else:
+                enemy_katsuragi_pose = "barehand_idle"
+        if enemy_katsuragi_pose in katsuragi_skill_sprites:
+            enemy_img = get_enemy_katsuragi_skill_image(enemy_katsuragi_pose)
+        elif enemy_katsuragi_pose:
+            enemy_katsuragi_pose = ""
     if enemy_down_timer > 0 and enemy_on_ground and not game_over:
         if enemy_char == "blue_suit" and enemy_yaju_beast and "beast_ko" in yaju_skill_sprites:
             enemy_img = get_enemy_yaju_skill_image("beast_ko")
@@ -7262,7 +8694,7 @@ while running:
         else:
             enemy_img = get_2p_image(enemy_char, "ko")
             enemy_yaju_pose = ""
-        enemy_komai_pose = ""; enemy_gt_pose = ""; enemy_kmr_pose = ""
+        enemy_komai_pose = ""; enemy_gt_pose = ""; enemy_kmr_pose = ""; enemy_katsuragi_pose = ""
     if enemy_sleep_timer > 0:
         if enemy_char == "blue_suit" and enemy_yaju_beast and "beast_ko" in yaju_skill_sprites:
             enemy_img = get_enemy_yaju_skill_image("beast_ko")
@@ -7344,6 +8776,9 @@ while running:
     elif enemy_kmr_pose == "barrage":
         if enemy_kmr_barrage_dir == -1:
             enemy_img = pygame.transform.flip(enemy_img,True,False)
+    elif enemy_katsuragi_super_state in ("charge", "dash1", "dash2"):
+        if enemy_katsuragi_super_dir == -1:
+            enemy_img = pygame.transform.flip(enemy_img,True,False)
     elif enemy_x > player_x:
         enemy_img = pygame.transform.flip(enemy_img,True,False)
     if in_windup and enemy_attack_kind == "dive_kick" and not enemy_on_ground and enemy_yaju_pose != "beast_dive_kick":
@@ -7355,17 +8790,24 @@ while running:
         center = (enemy_x + 25, enemy_draw_y + 67 - ko_angle / 85 * 10)
         enemy_img = grade_character(pygame.transform.rotate(enemy_img, -ko_angle * facing))
         blit_character(enemy_img, enemy_img.get_rect(center=center).topleft)
-    else:
+    elif enemy_katsuragi_super_state != "wait":
         if enemy_gt_clone_charges > 0 and not enemy_gt_pose:
             for _off in (-58, 58)[:enemy_gt_clone_charges]:
                 _ghost = enemy_img.copy()
                 _ghost.set_alpha(85)
                 screen.blit(_ghost, (enemy_draw_x + _off, enemy_draw_y))
         blit_character(grade_character(enemy_img),(enemy_draw_x + (shake_x if enemy_stun > 0 and enemy_guard_timer == 0 else 0),enemy_draw_y))
+    draw_invuln_indicator()
     if curry_active:
-        draw_curry_burst(curry_x + 15, curry_y + 15, curry_direction)
+        if curry_owner_char == "katana":
+            draw_slash_wave(curry_x + 15, curry_y + 22, curry_direction)
+        else:
+            draw_curry_burst(curry_x + 15, curry_y + 15, curry_direction)
     if enemy_curry_active:
-        draw_curry_burst(enemy_curry_x + 15, enemy_curry_y + 15, enemy_curry_direction, purple=True)  # P2は紫カレー
+        if enemy_curry_owner_char == "katana":
+            draw_slash_wave(enemy_curry_x + 15, enemy_curry_y + 22, enemy_curry_direction, purple=True)
+        else:
+            draw_curry_burst(enemy_curry_x + 15, enemy_curry_y + 15, enemy_curry_direction, purple=True)  # P2は紫カレー
     # MUR固有スキル演出
     for ball in water_balls:
         if ball[3] == 0:
@@ -7475,6 +8917,21 @@ while running:
             pygame.draw.circle(_surf, (245, 248, 252, _alpha), (_rr, _rr), _rr)
             pygame.draw.circle(_surf, (212, 220, 235, _alpha), (_rr, _rr), max(2, int(_rr * 0.65)))
             screen.blit(_surf, (_smoke[0] + _dx - _rr, _smoke[1] + _dy - _rr - int(_p * 18)))
+    if player_char == "katana" and katsuragi_barehand:
+        bt = small_font.render("素手中（刀の近くで" + ("T" if two_player else "I") + "で拾う）", True, (255, 220, 150))
+        screen.blit(bt, (92, 116))
+    if enemy_char == "katana" and enemy_katsuragi_barehand:
+        bt = small_font.render("P2素手中（刀の近くでPで拾う）" if two_player else "P2素手中", True, (255, 220, 150))
+        screen.blit(bt, (708 - bt.get_width(), 116))
+    for _charge, _cx, _cy in ((katsuragi_super_charge if katsuragi_super_state == "charge" else 0, player_x, player_y),
+                              (enemy_katsuragi_super_charge if enemy_katsuragi_super_state == "charge" else 0, enemy_x, enemy_y)):
+        if _charge > 0:
+            _ratio = _charge / 90
+            pygame.draw.rect(screen, (15, 15, 25), (_cx - 35, _cy - 92, 120, 14))
+            pygame.draw.rect(screen, (120, 220, 255), (_cx - 33, _cy - 90, int(116 * _ratio), 10))
+            pygame.draw.rect(screen, (240, 240, 240), (_cx - 35, _cy - 92, 120, 14), 2)
+            _ct = small_font.render("CHARGE", True, (190, 235, 255))
+            screen.blit(_ct, (_cx + 25 - _ct.get_width() // 2, _cy - 118))
     if player_char == "beige_coat" and gt_clone_charges > 0:
         bt = small_font.render(f"影分身 残り{gt_clone_charges}回", True, (170, 225, 255))
         screen.blit(bt, (92, 116))
@@ -7581,9 +9038,36 @@ while running:
             progress = 1 - enemy_flag_timer / 42
             angle = -55 + progress * 115 if progress < 0.55 else 60 - (progress - 0.55) * 45
             draw_indian_flag(enemy_x + 25 - facing * (55 + progress * 35), enemy_y - 45 + progress * 35, angle, 1.0, -facing)
-    if training and combo_count > 0:
-        combo_text = font.render(f"{combo_count} COMBO", True, (255, 255, 255))
-        screen.blit(combo_text, ((800 - combo_text.get_width())//2, 104))
+    # コンボ表示: トレーニングだけでなく試合中も出す（2発以上）。P1は左、2P VSのP2は右。
+    # HUD帯（〜96）と疲労/捌きゲージ（100〜113）の下に置いて重ならないようにする。
+    if combo_count >= 2:
+        combo_text = stage_font.render(f"{combo_count} COMBO", True, (255, 230, 80))
+        combo_shadow = stage_font.render(f"{combo_count} COMBO", True, (60, 30, 0))
+        screen.blit(combo_shadow, (27, 119))
+        screen.blit(combo_text, (24, 116))
+        combo_dmg_text = small_font.render(f"{int(combo_damage)} DAMAGE", True, (255, 255, 255))
+        combo_dmg_shadow = small_font.render(f"{int(combo_damage)} DAMAGE", True, (0, 0, 0))
+        screen.blit(combo_dmg_shadow, (27, 157))
+        screen.blit(combo_dmg_text, (24, 154))
+        _cname = small_font.render(combo_profile(player_char, yaju_beast)["name"], True, (170, 225, 255))
+        screen.blit(_cname, (24, 176))
+        if p1_route["connection"]:
+            _conn = small_font.render(p1_route["connection"], True, (255, 205, 90))
+            screen.blit(_conn, (24, 202))
+    if two_player and p2_combo_count >= 2:
+        combo_text = stage_font.render(f"{p2_combo_count} COMBO", True, (255, 170, 190))
+        combo_shadow = stage_font.render(f"{p2_combo_count} COMBO", True, (60, 0, 20))
+        screen.blit(combo_shadow, (779 - combo_text.get_width(), 119))
+        screen.blit(combo_text, (776 - combo_text.get_width(), 116))
+        combo_dmg_text = small_font.render(f"{int(p2_combo_damage)} DAMAGE", True, (255, 255, 255))
+        combo_dmg_shadow = small_font.render(f"{int(p2_combo_damage)} DAMAGE", True, (0, 0, 0))
+        screen.blit(combo_dmg_shadow, (779 - combo_dmg_text.get_width(), 157))
+        screen.blit(combo_dmg_text, (776 - combo_dmg_text.get_width(), 154))
+        _cname2 = small_font.render(combo_profile(enemy_char, enemy_yaju_beast)["name"], True, (255, 190, 210))
+        screen.blit(_cname2, (776 - _cname2.get_width(), 176))
+        if p2_route["connection"]:
+            _conn2 = small_font.render(p2_route["connection"], True, (255, 205, 90))
+            screen.blit(_conn2, (776 - _conn2.get_width(), 202))
     if training:
         # ダメージ数字は練習場だけ表示（浮き上がって消える）
         for popup in damage_popups[:]:
@@ -7652,14 +9136,19 @@ while running:
             pygame.draw.polygon(screen, (200, 70, 45), [(_r[0] + _rd * 18, _r[1]), (_r[0] - _rd * 6, _r[1] - 7), (_r[0] - _rd * 6, _r[1] + 7)])
             pygame.draw.rect(screen, (90, 100, 80), (min(_r[0] - _rd * 22, _r[0] - _rd * 6), _r[1] - 6, 16, 12))
             pygame.draw.polygon(screen, (255, 170, 50), [(_r[0] - _rd * 22, _r[1]), (_r[0] - _rd * 38, _r[1] - 6), (_r[0] - _rd * 38, _r[1] + 6)])
+    if show_hitboxes:
+        draw_hitbox_overlay()
     draw_battle_hud()
     if training:
+        # コンボ案内はトレーニングモードだけ（通常試合・2P VS・オンラインでは出さない）
+        draw_combo_guidance_training(player_char, p1_route, beast=yaju_beast,
+                                     barehand=katsuragi_barehand)
         # 技の説明・操作ヘルプはトレーニングモードでのみ表示
         help_bg = pygame.Surface((780, 52), pygame.SRCALPHA)
         help_bg.fill((0, 0, 0, 150))
         screen.blit(help_bg, (10, 392))
-        help1 = small_font.render("P1 A/D移動 Wジャンプ Xしゃがみ Sガード J弱P K弱K Shift+J/K強 L飛び道具 U/I/O必殺 SPACE超必殺 H:技説明", True, (255, 255, 190))
-        screen.blit(help1, ((800 - help1.get_width()) // 2, 394))
+        help1 = small_font.render("P1 A/D移動 Wジャンプ Xしゃがみ Sガード J弱P K弱K Shift+J/K強 L飛び道具 U/I/O必殺 SPACE超必殺 H:技説明 F3:判定表示", True, (255, 255, 190))
+        blit_centered_fit(help1, 394)
         if player_char == "black_jacket":
             help2_text = "KOMAI: L長押しチャージ Uカウンター Iコーラ Oアーマー付与 Mコマファイアー SPACEタックル"
         elif player_char == "white_tshirt":
@@ -7672,12 +9161,14 @@ while running:
             help2_text = "YAJU: ゲージ増加0.65倍 Lカレー 必殺なし Uビースト(超必殺/HP6割・攻撃2倍・爆発・戻れない) Iアイスティー(超必殺/相手5秒睡眠/ビースト中不可)"
         elif player_char == "gray_hoodie":
             help2_text = "GAKInoShankh: 攻撃力0・HP100 相手の攻撃開始から8F以内に同じボタン(J/K/L/U/I/O/M/SPACE)で捌き=ダメージ0＆背後へ カレー相殺も成功 10回で自動超必殺"
+        elif player_char == "katana":
+            help2_text = "Katsuragi葛城: 刀で射程長め L斬撃波 ガードで飛び道具跳ね返し U見切り(1/5・相手1秒スタン) I素手(1/3・速くて高火力1.3倍だが射程短い/刀の近くでI拾う) SPACE超必殺(長押しチャージ→壁ダッシュ往復)"
         elif player_char == "blue_glasses":
             help2_text = "Shankh: ゲージ増加0.9倍 ステップ後 前+J/K踏み込み 空中J/K空中技 空中X+K急降下 Lカレー Uパリイ Iフラッグ Oカレー拳 SPACE超必殺"
         else:
             help2_text = "ステップ後 前+J/K踏み込み 空中J/K空中技 空中X+K急降下 空中W+X垂直落下 Lカレーバースト"
         help2 = small_font.render(help2_text, True, (255, 210, 120))
-        screen.blit(help2, ((800 - help2.get_width()) // 2, 418))
+        blit_centered_fit(help2, 418)
     draw_super_cutin()
     # announcements
     if intro_timer > 0:
@@ -7707,6 +9198,6 @@ while running:
     if online and online_desync:
         _dt = small_font.render("同期ずれ検出（回線かバージョン違いかも）", True, (255, 90, 90))
         screen.blit(_dt, ((800 - _dt.get_width()) // 2, 120))
-    pygame.display.flip()
+    present_frame()
     clock.tick(60)
 pygame.quit()
