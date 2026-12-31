@@ -1,6 +1,6 @@
-StraightFighter  Ver. 1.5.5
+StraightFighter  Ver. 1.7.7
 ================
-8キャラ（KOMAI / YAJU / KMR / MUR / Shankh / GT / GAKInoShankh / 葛城）
+10キャラ（KOMAI / YAJU / KMR / MUR / Shankh / GT / GAKInoShankh / 葛城 / kbtit / ひでし）・35ステージ・連戦アーケードモード入り
 
 【一番簡単な起動方法】
 1. zipを展開してください。
